@@ -36,10 +36,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 .bar button.sec:hover{background:#ffffff22}
 .bar #msg{font-size:12px;min-width:8em}
 .stage{display:flex;justify-content:center;padding:24px 16px 48px}
-.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:0 14.98mm 22.51mm 15.01mm;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;color:#000;text-align:left}
-.hdr{padding-top:4.99mm;height:34.5mm;position:relative;margin:0 -14.98mm 0 -15.01mm;pointer-events:none;user-select:none}
-#editor,.editor-imp{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
-#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 14.98mm 22.51mm 15.01mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
+.hdr{display:none} /* t124: sem o espaço do cabeçalho onde ficava o logo; margem superior de 20 mm na .page */
+#editor,.editor-imp{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
+#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
 #editor p.bloco,.editor-imp p.bloco{margin:0 0 8pt}
 #editor .subw,.editor-imp .subw{text-decoration:underline}
@@ -71,7 +71,7 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
   .page{width:210mm;min-height:297mm;margin:0;box-shadow:none;background:#fff;overflow:hidden}
   .page.exame{height:297mm;min-height:297mm}
   #editor,#editor p{caret-color:transparent;outline:none}
-  #editor p,#data{font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-transform:uppercase;color:#000}
+  #editor p,#data{font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-transform:uppercase;color:#000}
   #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
   .hdr,.page{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -98,8 +98,8 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 @media print{#pilha .page.destaque{animation:none}}
 body.pilha-ativa #pilha{display:flex}
 body.pilha-ativa #page{display:none}
-#pilha .editor-pilha{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
-#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+#pilha .editor-pilha{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
+#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #pilha .editor-pilha p.bloco{margin:0 0 8pt}
 #pilha .editor-pilha p.centro{text-align:center}
 #pilha .editor-pilha .subw{text-decoration:underline}
@@ -107,7 +107,7 @@ body.pilha-ativa #page{display:none}
 #pilha .editor-pilha p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
 #pilha .editor-pilha p.risco{line-height:1.15;margin-bottom:5pt}
 #pilha .editor-pilha .lpa{text-transform:none}
-#pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt}
+#pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt}
 #pilha .page.exame .data-pilha{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
 #pilha .page.sem-data .data-pilha{display:none}
 #pilha .page.exame .editor-pilha{padding-bottom:20pt}
@@ -222,6 +222,92 @@ body.pilha-ativa #page{display:none}
     return t;
   }
 
+
+  // ---- t127: colagem de qualquer fonte (Word, PDF, WhatsApp, outros sistemas) → padrão Softclyn ----
+  var RE_ITEM = /^\s*(?:[-–—*•·▪◦]|\d{1,2}[.)]|[a-zA-Z][.)])\s+/;          // linha que começa item de lista
+  var RE_ROTULO = /^\s*(?:NOME|HD|SOLICITO|USO\b|HISTÓRIA|ANTECEDENTES|CONDUTA|EXAME|SINAIS|HIPÓTESE|CONTROLE|DATA\b)/i;
+  var RE_FIM_FRASE = /[.:;!?]$/;
+
+  // WhatsApp: *negrito*, _itálico_, ~tachado~. Só tira os marcadores quando é seguro:
+  // abre depois de início/espaço/pontuação de abertura, fecha antes de fim/espaço/pontuação,
+  // o conteúdo não começa nem termina com espaço e não contém o próprio marcador. Assim "2*3", "5 * 4",
+  // "a_b", nomes de arquivo e o "*" de lista no começo da linha ("* item") ficam como estão.
+  function tirarMarcadoresWhatsApp(t) {
+    var antes = /(^|[\s(\[{"'“‘,;:])/;
+    t = t.replace(/(^|[\s(\[{"'“‘,;:])\*(?!\s)([^*\n]*?[^\s*])\*(?=$|[\s)\]}"'”’.,;:!?])/gm, '$1$2');
+    t = t.replace(/(^|[\s(\[{"'“‘,;:])_(?!\s)([^_\n]*?[^\s_])_(?=$|[\s)\]}"'”’.,;:!?])/gm, '$1$2');
+    t = t.replace(/(^|[\s(\[{"'“‘,;:])~(?!\s)([^~\n]*?[^\s~])~(?=$|[\s)\]}"'”’.,;:!?])/gm, '$1$2');
+    return t;
+  }
+
+  // PDF: junta linhas quebradas no meio da frase e desfaz a hifenização de fim de linha.
+  // - "hiper-\ntensão" (letra, hífen, quebra, letra minúscula) → "hipertensão".
+  // - linha que não termina em pontuação de fim (. : ; ! ?) e seguinte que começa com letra minúscula → junta com espaço.
+  // Não junta quando a linha seguinte começa item de lista, rótulo (NOME:, HD:, SOLICITO:, USO...), nem através de linha em branco.
+  function juntarQuebrasPdf(t) {
+    var L = t.split('\n'), out = [];
+    for (var i = 0; i < L.length; i++) {
+      var atual = L[i];
+      while (i + 1 < L.length) {
+        var prox = L[i + 1];
+        if (!atual.trim() || !prox.trim()) break;
+        if (RE_ITEM.test(prox) || RE_ROTULO.test(prox)) break;
+        var hifen = /[A-Za-zÀ-ÿ]-$/.test(atual.replace(/\s+$/, '')) && /^[a-zà-ÿ]/.test(prox.replace(/^\s+/, ''));
+        // junta só se a linha atual é longa (quebra de largura de página do PDF, >= 45 caracteres); linhas curtas
+        // (medicamento / posologia, uma por linha) ficam separadas mesmo que a seguinte comece com minúscula.
+        var meio = atual.replace(/\s+$/, '').length >= 45 && !RE_ITEM.test(atual) && !RE_FIM_FRASE.test(atual.replace(/\s+$/, '')) && /[A-Za-zÀ-ÿ,]$/.test(atual.replace(/\s+$/, '')) && /^[a-zà-ÿ]/.test(prox.replace(/^\s+/, ''));
+        if (hifen) { atual = atual.replace(/\s+$/, '').replace(/-$/, '') + prox.replace(/^\s+/, ''); i++; }
+        else if (meio) { atual = atual.replace(/\s+$/, '') + ' ' + prox.replace(/^\s+/, ''); i++; }
+        else break;
+      }
+      out.push(atual);
+    }
+    return out.join('\n');
+  }
+
+  // Listas: marcadores (•, ·, ▪, *, –, —, "o") viram "-ITEM" (padrão do site: hífen colado ao texto);
+  // numeração "1." / "1)" / "a)" vira "1- " …; tabs/NBSP já normalizados antes.
+  function normalizarListas(t) {
+    var temLista = t.split('\n').filter(function (l) { return /^\s*(?:[-–—*•·▪◦‣⁃]\s*\S|\d{1,2}[.)]\s+\S)/.test(l); }).length > 0;
+    return t.split('\n').map(function (l) {
+      var m;
+      // "o" só é marcador (lista do Word em fonte Symbol) se o resto começa com maiúscula/dígito, ou se veio seguido de
+      // tabulação, ou se o texto colado tem outras linhas de lista (contexto de lista). Senão é a palavra "o".
+      if ((m = l.match(/^(\s*)o(?:\t+[ ]*|[ ]+)(\S.*)$/)) && (/\t/.test(l.slice(0, l.indexOf(m[2]))) || !/^[a-zà-ÿ]/.test(m[2]) || temLista)) return m[1] + '-' + m[2];
+      if ((m = l.match(/^(\s*)[-–—*•·▪◦‣⁃]\s+(\S.*)$/)) ) {
+        // "o " só é marcador se o resto começa com maiúscula/dígito (senão é a palavra "o")
+        return m[1] + '-' + m[2];
+      }
+      if ((m = l.match(/^(\s*)[-–—•·▪◦‣⁃](\S.*)$/)) && !/^\s*-\s*$/.test(l)) return m[1] + '-' + m[2];
+      if ((m = l.match(/^(\s*)(\d{1,2})[.)]\s+(\S.*)$/))) return m[1] + m[2] + '- ' + m[3];
+      return l;
+    }).join('\n');
+  }
+
+  // Texto colado → texto pronto para inserir. opts: { html, manterTabs }.
+  // Se não houver texto puro mas houver HTML (Word às vezes), converte o HTML em texto.
+  function prepararColagem(texto, opts) {
+    opts = opts || {};
+    var t = String(texto == null ? '' : texto);
+    if (!t.trim() && opts.html) t = htmlParaTexto(opts.html);
+    t = t.replace(/\r\n?/g, '\n');
+    if (!opts.manterTabs) t = t.replace(/^([ ]*)o\t+[ ]*/gm, '$1-'); // marcador "o" + tabulação (lista do Word) antes de a tabulação virar espaço
+    t = normalizar(t, { manterTabs: !!opts.manterTabs });
+    t = tirarMarcadoresWhatsApp(t);
+    t = normalizarListas(t); // antes de juntar: "o TGO" (marcador do Word) vira "-TGO" e não é confundido com continuação
+    t = juntarQuebrasPdf(t);
+    t = t.replace(/[ ]{2,}/g, function (m, off, str) { return opts.manterTabs ? m : ' '; });
+    return t;
+  }
+
+  // Sem DOM (node): conversão simples de HTML em texto.
+  function htmlParaTextoSimples(html) {
+    var t = String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head|noscript)[\s\S]*?<\/\1>/gi, '');
+    t = t.replace(/<br\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '\n- ').replace(/<\/(p|div|li|tr|h[1-6]|ul|ol|table|blockquote)>/gi, '\n').replace(/<\/t[dh]>/gi, '\t');
+    t = t.replace(/<[^>]+>/g, '');
+    t = t.replace(/&nbsp;/g, '\u00A0').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); });
+    return t.replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').replace(/^\n+|\n+$/g, '');
+  }
   var BLOCOS = /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|tfoot|thead|tr|ul)$/i;
 
   // Converte HTML (quando a área de transferência só tem text/html) em texto puro.
@@ -229,7 +315,7 @@ body.pilha-ativa #page{display:none}
   // células de tabela são separadas por tabulação (que a normalização troca por espaço).
   function htmlParaTexto(html, doc) {
     var d = doc || (typeof document !== 'undefined' ? document.implementation.createHTMLDocument('') : null);
-    if (!d) throw new Error('sem documento');
+    if (!d) return htmlParaTextoSimples(html);
     var corpo = d.createElement('div');
     corpo.innerHTML = String(html || '').replace(/<!--[\s\S]*?-->/g, '');
     [].forEach.call(corpo.querySelectorAll('script,style,noscript,template,head,meta,link,title'), function (e) { e.parentNode.removeChild(e); });
@@ -261,7 +347,7 @@ body.pilha-ativa #page{display:none}
     return saida.replace(/^\n+|\n+$/g, '');
   }
 
-  var api = { normalizar: normalizar, htmlParaTexto: htmlParaTexto };
+  var api = { normalizar: normalizar, htmlParaTexto: htmlParaTexto, prepararColagem: prepararColagem, tirarMarcadoresWhatsApp: tirarMarcadoresWhatsApp, juntarQuebrasPdf: juntarQuebrasPdf, normalizarListas: normalizarListas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.SoftclynTexto = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -2468,7 +2554,7 @@ body.pilha-ativa #page{display:none}
   var RE_FMT = /[\u0001-\u0004]/g;
   var FMT_DATAR = '\uE008';  // espaço de 72 pt antes da data, como no receituário (prescrições padrão)
   var FMT_RISCO = '\uE007';   // parágrafos do corpo do risco cirúrgico: entrelinha 1,15 e 5 pt depois (como o modelo)
-  var MARCA_DATA_CORPO = '\u0006'; // linha "CONGONHAL, d de mês de aaaa" com a data de hoje
+  var MARCA_DATA_CORPO = '\u0006'; // marca antiga da linha de data (não usada desde t124)
 
   function dataExtenso(d) {
     d = d || new Date();
@@ -2477,8 +2563,9 @@ body.pilha-ativa #page{display:none}
   }
 
   // Prescrições padrão (modelos do Marcell). Espaçamento do receituário (8 pt depois de cada linha).
-  // A linha "CONGONHAL, d de mês de aaaa" fica no corpo, preenchida com a data de hoje e editável.
-  function corpoPrescricao(linhas) { return linhas.concat(['', FMT_DATAR + MARCA_DATA_CORPO]); }
+  // t124: sem linha de cidade/data.
+  // t124: Prescrições padrão sem a linha "CONGONHAL, data" e sem as linhas em branco que a empurravam para baixo.
+  function corpoPrescricao(linhas) { var l = linhas.slice(); while (l.length && l[l.length - 1] === '') l.pop(); return l; }
   var MED_ORAL = [
     { id: 'colecalciferol', nome: 'Colecalciferol 7000 UI', inicio: '-COLECALCIFEROL' },
     { id: 'mecobalamina', nome: 'Mecobalamina 1000 mcg', inicio: '-MECOBALAMINA' },
@@ -2515,7 +2602,7 @@ body.pilha-ativa #page{display:none}
   ];
 
   // Risco cirúrgico (modelos do Marcell). Blocos de escores: linhas separadas por quebras de linha,
-  // como no original. No original a data "CONGONHAL, ..." cai sozinha no topo da página 3.
+  // como no original. No original a data caía sozinha no topo da página 3.
   function corpoRisco(fem) {
     var enc = fem ? 'ENCAMINHADA' : 'ENCAMINHADO';
     var beg = fem ? 'BEG, CORADA, HIDRATADA, ANICTÉRICA, ACIANÓTICA' : 'BEG, CORADO, HIDRATADO, ANICTÉRICO, ACIANÓTICO';
@@ -2591,7 +2678,7 @@ body.pilha-ativa #page{display:none}
     ];
     p = p.concat(escores);
     p.push('______________________');
-    p.push(FMT_QDATA + MARCA_DATA_CORPO);
+    // t124: linha "CONGONHAL, data" removida (a linha de assinatura "______" fica)
     return p;
   }
   var RISCOS = [
@@ -2724,14 +2811,15 @@ body.pilha-ativa #page{display:none}
   }
 
   function dataNoRodape(tipoId) {
+    return false; // t127/t128: sem data automática (o Softclyn põe a data)
     var t = tipoId && tipo(tipoId);
     if (t && t.semData) return false;
     return !!(tipoId && abaDoTipo(tipoId).id === 'exames');
   }
+  // t127/t128: o Softclyn já põe a data e a assinatura, então nenhum modelo leva a data dd/mm/aaaa automática
+  // (nem no corpo, nem no rodapé dos exames, nem no Word, na impressão ou no Copiar).
   function temData(tipoId) {
-    var t = tipoId && tipo(tipoId);
-    if (t && t.semData) return false;
-    return !(tipoId && abaDoTipo(tipoId).id === 'atendimentos');
+    return false;
   }
   function aposCadaLinha(tipoId) {
     if (!tipoId) return false;
@@ -2791,7 +2879,7 @@ body.pilha-ativa #page{display:none}
 
 
   // Estrutura inicial da folha (sem a data, que fica fixa no fim).
-  var ESPACO_APOS_TIMBRE = 360; // 18 pt a mais entre o cabeçalho e o texto
+  var ESPACO_APOS_TIMBRE = 0; // t124: sem cabeçalho/logo, sem os 18 pt extras após o timbre
   var ESPACO_ANTES_DATA = 1440; // 72 pt (~5 linhas) para assinar acima da data
 
   function estrutura(id) {
@@ -2810,7 +2898,7 @@ body.pilha-ativa #page{display:none}
       }
     }
     if (t.corpo && t.corpo.length) {
-      t.corpo.forEach(function (l) { p.push(l.indexOf(MARCA_DATA_CORPO) >= 0 ? l.replace(MARCA_DATA_CORPO, 'CONGONHAL, ' + dataExtenso()) : l); });
+      t.corpo.forEach(function (l) { p.push(l.indexOf(MARCA_DATA_CORPO) >= 0 ? l.replace(MARCA_DATA_CORPO, '') : l); });
     }
     return p;
   }
@@ -2957,7 +3045,7 @@ body.pilha-ativa #page{display:none}
   function ptTw(tw) { var v = tw / 20; return (Math.round(v * 100) / 100) + 'pt'; }
   function paraHtml(l, i, sp, rodape, antesEx) {
     var f = infoLinha(l); l = f.texto;
-    var top = i === 0 ? 18 : 0;
+    var top = i === 0 ? ESPACO_APOS_TIMBRE / 20 : 0;
     if (!rodape && ehData(l)) top += 72;
     if (f.dataR) top += ESPACO_ANTES_DATA / 20;
     top += (antesEx || 0) / 20;
@@ -2976,17 +3064,17 @@ body.pilha-ativa #page{display:none}
     if (l === '') conteudo = '&nbsp;';
     else if (f.sub) conteudo = up(l).split('\t').map(function (t) { return t === '' ? '' : '<u>' + htmlComLPa(t) + '</u>'; }).join('\t');
     else conteudo = htmlComLPa(up(l));
-    return '<p style="margin:' + m + ';font-family:Calibri,sans-serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
+    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
   }
   function htmlRico(par, opts) {
     par = parDoTipo(par, opts);
     var rodape = optsRodape(opts), partes = rodape ? corpoSemData(par) : { corpo: par, data: '' };
     var use = partes.corpo, mg = margens(use, opts), sp = mg.depois;
-    var h = '<div style="font-family:Calibri,sans-serif;font-size:11pt">';
+    var h = '<div style="font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt">';
     if (rodape) {
       h += '<table style="width:100%;height:220mm;border:none;border-collapse:collapse" width="100%"><tr><td style="vertical-align:top">';
       use.forEach(function (l, i) { h += paraHtml(l, i, sp, true, mg.antes[i]); });
-      h += '</td></tr><tr><td style="vertical-align:bottom;height:18pt;font-family:Calibri,sans-serif;font-size:11pt;text-transform:uppercase;text-align:left">' + esc(partes.data) + '</td></tr></table>';
+      h += '</td></tr><tr><td style="vertical-align:bottom;height:18pt;font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;text-transform:uppercase;text-align:left">' + esc(partes.data) + '</td></tr></table>';
     } else {
       use.forEach(function (l, i) { h += paraHtml(l, i, sp, false, mg.antes[i]); });
     }
@@ -3043,16 +3131,16 @@ body.pilha-ativa #page{display:none}
   }
   function sectXml(rodape, rodapeTodas) {
     if (!rodape) {
-      return '<w:headerReference w:type="default" r:id="rId6"/><w:pgSz w:w="11906" w:h="16838"/>' +
-        '<w:pgMar w:top="865" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
+      return '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
         '<w:cols w:space="720"/><w:docGrid w:linePitch="360"/>';
     }
     var f = rodapeTodas
       ? '<w:footerReference w:type="default" r:id="rId7"/>'
       : '<w:footerReference w:type="first" r:id="rId7"/><w:titlePg/>';
-    return '<w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId6"/>' + f +
+    return '' + f +
       '<w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="865" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
+      '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
       '<w:cols w:space="720"/>' + (rodapeTodas ? '' : '') + '<w:docGrid w:linePitch="360"/>';
   }
   function envolverDoc(b, sect) {
@@ -3108,18 +3196,18 @@ body.pilha-ativa #page{display:none}
     return Uint8Array.from(Buffer.from(s, 'base64'));
   }
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ' + NS + '>' +
-    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="DejaVu Serif Condensed" w:hAnsi="DejaVu Serif Condensed" w:eastAsia="DejaVu Serif Condensed" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:spacing w:after="40"/></w:pPr></w:pPrDefault></w:docDefaults>' +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
     '<w:style w:type="paragraph" w:styleId="Cabealho"><w:name w:val="header"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4252"/><w:tab w:val="right" w:pos="8504"/></w:tabs></w:pPr></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="SemEspaamento"><w:name w:val="No Spacing"/><w:qFormat/><w:pPr><w:suppressAutoHyphens/></w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Times New Roman"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="SemEspaamento"><w:name w:val="No Spacing"/><w:qFormat/><w:pPr><w:suppressAutoHyphens/></w:pPr><w:rPr><w:rFonts w:ascii="DejaVu Serif Condensed" w:hAnsi="DejaVu Serif Condensed" w:eastAsia="DejaVu Serif Condensed" w:cs="Times New Roman"/></w:rPr></w:style>' +
     '<w:style w:type="paragraph" w:customStyle="1" w:styleId="RECEITA"><w:name w:val="RECEITA"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="160"/></w:pPr><w:rPr><w:caps/></w:rPr></w:style>' +
     '</w:styles>';
   var SETTINGS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings ' + NS + '><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="pt-BR"/><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>';
-  var CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>';
+  var CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>';
   var CT_RODAPE = CT.replace('</Types>', '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>');
   var RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
-  var DOCRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>';
+  var DOCRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>';
   var DOCRELS_RODAPE = DOCRELS.replace('</Relationships>', '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
   var HDRRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.jpeg"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>';
 
@@ -3130,8 +3218,7 @@ body.pilha-ativa #page{display:none}
       { name: 'word/document.xml', data: utf8(docXml) },
       { name: 'word/_rels/document.xml.rels', data: utf8(rodape ? DOCRELS_RODAPE : DOCRELS) },
       { name: 'word/styles.xml', data: utf8(STYLES) },
-      { name: 'word/settings.xml', data: utf8(SETTINGS) },
-      { name: 'word/header1.xml', data: utf8(assets.header) }
+      { name: 'word/settings.xml', data: utf8(SETTINGS) }
     ];
     // t123: sem logo nem imagem de endereço no cabeçalho (o header1.xml é só espaço em branco, com a mesma altura do timbre)
     if (assets.logo && assets.endereco) {
@@ -3379,8 +3466,13 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
     sincronizarNomeSessao();
     rotuloPosologia();
   }
-  function colarTexto(t){
-    t=String(t||'').replace(/\r\n?/g,'\n');
+  // t127: colagem de qualquer fonte (Word, PDF, WhatsApp, outros sistemas) → padrão Softclyn (ver src/normalizar.js, prepararColagem).
+  function prepararColagem(t,html,tipo){
+    try{ if(window.SoftclynTexto&&SoftclynTexto.prepararColagem) return SoftclynTexto.prepararColagem(t,{html:html||'',manterTabs:tipo==='controle-de-pa'}); }catch(e){}
+    return String(t||'').replace(/\r\n?/g,'\n');
+  }
+  function colarTexto(t,html){
+    t=prepararColagem(t,html,$('tipo').value);
     // receita: texto do sistema de prescrição vira a forma numérica padrão (NOME DOSE 0-0-1);
     // a forma escrita (inclusive EM JEJUM) fica na memória da sessão para o botão "Posologia escrita".
     var doSistema=false;
@@ -3433,8 +3525,9 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
   ed.addEventListener('input',function(){normalizar();});
   ed.addEventListener('paste',function(e){
     e.preventDefault();
-    var t=(e.clipboardData&&e.clipboardData.getData('text/plain'))||'';
-    colarTexto(t);
+    var cd=e.clipboardData, t=(cd&&cd.getData('text/plain'))||'', h='';
+    try{ h=(cd&&cd.getData('text/html'))||''; }catch(x){}
+    colarTexto(t,h);
   });
   ed.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&!e.shiftKey){
@@ -3590,7 +3683,8 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
       e.addEventListener('input',function(){ normalizarEm(e); salvarPilha(); });
       e.addEventListener('paste',function(ev){
         ev.preventDefault();
-        var t=((ev.clipboardData&&ev.clipboardData.getData('text/plain'))||'').replace(/\r\n?/g,'\n').toUpperCase();
+        var cdp=ev.clipboardData, hp=''; try{ hp=(cdp&&cdp.getData('text/html'))||''; }catch(x){}
+        var t=prepararColagem((cdp&&cdp.getData('text/plain'))||'',hp,id).toUpperCase();
         e.focus();
         try{document.execCommand('insertText',false,t);}catch(err){}
         normalizarEm(e); salvarPilha();
@@ -3729,7 +3823,7 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
   }
   /* ---------- medicamentos da prescrição oral (ligar/desligar) ---------- */
   // Cada medicamento é um bloco: a linha "-MEDICAMENTO..." e as linhas seguintes até o próximo
-  // medicamento (ou até a linha CONGONHAL). Blocos desligados ficam guardados (com edições) na sessão.
+  // medicamento (ou até o fim do texto). Blocos desligados ficam guardados (com edições) na sessão.
   var medsOff = {};      // id do tipo -> { id do medicamento: true }
   var medsGuardados = {}; // id do tipo -> { id do medicamento: [linhas] }
   function tipoComMeds(id){ var t=R.tipo(id); return t && t.medicamentos ? t : null; }
@@ -3765,7 +3859,7 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
       for(var j=k+1;j<t.medicamentos.length;j++){ var q=inicioBloco(padrao,t.medicamentos[j]); if(q>ini){ fim=q; break; } }
       bloco=padrao.slice(ini,fim);
     }
-    // posição: antes do próximo medicamento ligado que vem depois; senão antes de CONGONHAL
+    // posição: antes do próximo medicamento ligado que vem depois; senão no fim do texto
     var pos=-1;
     for(var j2=k+1;j2<t.medicamentos.length&&pos<0;j2++){ var q2=inicioBloco(par,t.medicamentos[j2]); if(q2>=0) pos=q2; }
     if(pos<0) pos=fimDosBlocos(par,t.medicamentos);

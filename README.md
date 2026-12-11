@@ -16,7 +16,7 @@ Igual ao Documentos: abas Exames, Atendimentos, Receituários, Prescrições pad
 
 ## Pesquisa sobre o Softclyn (resumo; detalhes no relatório)
 - Confirmado: Softclyn é sistema web/app de prontuário (manual em softclyn.com.br/manual).
-- **Não confirmado**: tipo do editor (a barra de ferramentas do manual lembra CKEditor 4, só inferência), fonte e tamanho padrão, e como trata HTML colado. Por isso as folhas ainda usam Calibri 11 (igual ao Documentos). Para trocar pela fonte do Softclyn é preciso um print do editor ou a fonte/tamanho informados.
+- **Não confirmado**: tipo do editor (a barra de ferramentas do manual lembra CKEditor 4, só inferência), fonte e tamanho padrão, e como trata HTML colado. 
 
 ## Rodar e testar
 ```
@@ -29,3 +29,16 @@ node test/chrome-editor.js  # Chromium via CDP (editor, Word, impressão, mobile
 Prévia local. **Não publicado**; GitHub Pages desligado. Fluxo: prévia → aprovação do Marcell → publicar.
 
 Repositório (vazio, sem Pages): `marcellpaolinelli/padrao-softclyn` → URL futura `marcellpaolinelli.github.io/padrao-softclyn/`. O banco IndexedDB (pasta escolhida) e o cache têm nomes próprios (`padrao-softclyn-config`, `padrao-softclyn-v1`) porque compartilham a origem github.io com o Documentos.
+
+## Atualização t124–t128
+- Sem o espaço do cabeçalho: margem superior de 20 mm na folha, na impressão e no Word (o Word não tem mais parte de cabeçalho).
+- Prescrições padrão e risco cirúrgico sem a linha "CONGONHAL, data". Nenhum modelo cita Congonhal/prefeitura.
+- Nenhum modelo tem data automática (dd/mm/aaaa) no corpo nem no rodapé: o Softclyn já põe data e assinatura. Uma linha digitada/colada que seja só uma data dd/mm/aaaa também é retirada ao gerar Word/cópia.
+- Fonte das folhas, impressão e Word: "DejaVu Serif Condensed", fallback 'DejaVu Serif', serif; 11 pt (medido no PDF impresso pelo Softclyn: corpo 11 pt, entrelinha 14,6 pt, margens laterais 20 mm).
+- Colagem de qualquer fonte (t127), `prepararColagem` em `src/normalizar.js`:
+  - usa o texto puro da área de transferência (o HTML do Word com mso-*/spans é ignorado); se só houver HTML, converte em texto;
+  - NBSP, zero-width, CRLF, aspas curvas;
+  - WhatsApp: `*negrito*`, `_itálico_`, `~tachado~` perdem os marcadores só quando abrem após início/espaço/pontuação de abertura e fecham antes de fim/espaço/pontuação, sem espaço interno; `2*3`, `5 * 4`, `arquivo_nome_x` e `* item` de lista ficam;
+  - PDF: hifenização de fim de linha desfeita (`hiper-` + `tensão`); linhas quebradas no meio da frase são juntadas só se a linha tiver 45+ caracteres e a seguinte começar com minúscula (linhas curtas de medicamento/posologia ficam separadas);
+  - listas: `• · ▪ - – — *` e `o` (marcador do Word) viram `-ITEM`; `1.` / `1)` viram `1- `.
+- Copiar padrão continua só `text/plain`.

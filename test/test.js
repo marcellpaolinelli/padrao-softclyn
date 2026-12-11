@@ -4,18 +4,18 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 const D='03/12/2026';
 // maiúsculas + data + nome
 let p=R.montar({tipo:'mapa',nome:'ana teste',texto:'',hd:'has',data:D});
-ok(p.join('|')==='|NOME: ANA TESTE||SOLICITO:|MAPA||HD: HAS||'+D,p.join('|'));
+ok(p.join('|')==='|NOME: ANA TESTE||SOLICITO:|MAPA||HD: HAS',p.join('|'));
 // nome vazio
 p=R.montar({tipo:'mapa',texto:'',data:D});ok(p[1]==='NOME:');
 // transcritor colado não duplica cabeçalho
 p=R.montar({tipo:'receita',texto:'USO ORAL CONTÍNUO:\n\n-losartana 50mg\nTomar 01 comprimido de 12/12h\n\nUSO SUBCUTÂNEO CONTÍNUO:\n\n-insulina nph\nAplicar 20 UI pela manhã e 10 UI à noite\n',data:D});
 ok(p.filter(l=>l==='USO ORAL CONTÍNUO:').length===1);ok(p.includes('-LOSARTANA 50MG'));ok(p.includes('APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'));ok(p.includes('USO SUBCUTÂNEO CONTÍNUO:'));
-ok(p[p.length-1]===D&&p[p.length-2]==='');
+ok(p[p.length-1]==='APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE','t127: receita termina no último item, sem data');
 // receita sem cabeçalho
 p=R.montar({tipo:'receita',texto:'a\nb',data:D});ok(p[3]==='USO ORAL CONTÍNUO:'&&p[5]==='A');
 // NOME: colado
 p=R.montar({tipo:'labs',texto:'Nome: fulano x\nhemograma\n\n\n\ntsh',data:D});ok(p[1]==='NOME: FULANO X'&&p.includes('HEMOGRAMA')&&p.includes('TSH'));
-ok(p.filter(l=>l==='').length===4,'vazios');
+ok(p.filter(l=>l==='').length===3,'vazios (t127: sem a linha em branco antes da data removida)');
 // solicito colado
 p=R.montar({tipo:'labs',texto:'solicito:\nhemograma',data:D});ok(p.filter(l=>/SOLICITO/.test(l)).length===1);
 ok(R.TIPOS.length===19,'14 tipos + Controle de PA + 3 prescrições padrão + 2 riscos cirúrgicos');
@@ -45,19 +45,17 @@ ok(R.aposCadaLinha('receita')&&!R.aposCadaLinha('mapa')&&!R.aposCadaLinha('consu
 const sp=R.espacos(p,{tipo:'receita'});
 const iLos=p.indexOf('-LOSARTANA 50MG'), iTom=p.indexOf('TOMAR 01'), iMet=p.indexOf('-METFORMINA');
 ok(sp[iLos]===160,'8pt entre med e posologia na receita');ok(sp[iTom]===160);ok(sp[iMet]===160);
-ok(sp[p.indexOf('NOME:')]===160);ok(sp[p.indexOf(D)]===160);
+ok(sp[p.indexOf('NOME:')]===160);
 const html=R.htmlRico(p,{tipo:'receita'});
 ok(html.includes('margin:0;')&&html.includes('margin:0 0 8pt 0'));
-ok(/margin:\s*18pt/.test(html),'espaço após timbre no HTML');
+ok(!/margin:\s*18pt/.test(html),'t124: sem o espaço de 18 pt após o timbre no HTML');
 const xml=R.documentXml(p,{tipo:'receita'});
 ok(xml.includes('w:after="160"'));
-ok(xml.includes('w:before="360"'),'espaço após timbre no docx');
+ok(!xml.includes('w:before="360"'),'t124: sem o espaço de 18 pt após o timbre no docx');ok(xml.includes('w:top="1134"')&&!/headerReference/.test(xml),'t124: Word com margem superior de 20 mm e sem cabeçalho');
 ok(R.ESPACO_ANTES_DATA===1440);
-ok(/margin:\s*72pt/.test(html),'espaço antes da data no HTML');
-ok(xml.includes('w:before="1440"'),'espaço antes da data no docx');
-const iData=p.indexOf(D);
-const pedaco=xml.slice(xml.lastIndexOf('w:spacing', xml.indexOf(D)));
-ok(pedaco.indexOf('before="1440"')>=0 && pedaco.indexOf('before="1440"')<pedaco.indexOf(D),'before 1440 na linha da data');
+ok(!/margin:\s*72pt/.test(html),'t127: sem o espaço de 72 pt da data no HTML');
+ok(!xml.includes('w:before="1440"'),'t127: sem o espaço de 72 pt da data no docx');
+ok(!p.includes(D),'t127: sem data no corpo');
 ok(xml.indexOf('-LOSARTANA')>0);
 const around=xml.slice(xml.indexOf('-LOSARTANA')-80, xml.indexOf('TOMAR 01')+80);
 ok(around.includes('after="160"')&&xml.slice(xml.indexOf('TOMAR 01')-120, xml.indexOf('TOMAR 01')+40).includes('after="160"'), around.slice(0,200));
@@ -109,19 +107,19 @@ ok(R.tiposDaAba('atendimentos').map(t=>t.id).join()==='consulta-m,consulta-f,ate
 ok(R.abaDoTipo('consulta-m').id==='atendimentos');
 ok(!R.montar({tipo:'atendimento',texto:'nota de consulta',data:D}).includes('SOLICITO:')&&R.montar({tipo:'atendimento',texto:'nota de consulta',data:D}).includes('NOTA DE CONSULTA'));
 
-ok(R.dataNoRodape('mapa')&&R.dataNoRodape('labs')&&R.dataNoRodape('eco')&&R.dataNoRodape('abdome'));
+ok(!R.dataNoRodape('mapa')&&!R.dataNoRodape('labs')&&!R.dataNoRodape('eco')&&!R.dataNoRodape('abdome'),'t127: exames sem data no rodapé');
 ok(!R.dataNoRodape('receita')&&!R.dataNoRodape('consulta-m')&&!R.dataNoRodape('consulta-f')&&!R.dataNoRodape('atendimento'));
 const pEx=R.montar({tipo:'mapa',nome:'p. exemplo',data:D});
 const xmlEx=R.documentXml(pEx,{tipo:'mapa'});
-ok(xmlEx.includes('w:titlePg')&&xmlEx.includes('footerReference')&&xmlEx.includes('w:footer="1276"'));
+ok(!xmlEx.includes('footerReference'),'t127: exame sem rodapé de data');
 ok(!xmlEx.includes(D),'data do exame não vai no corpo');
 ok(!xmlEx.includes('w:before="1440"'),'exame sem 72pt da data no corpo');
 const htmlEx=R.htmlRico(pEx,{tipo:'mapa'});
-ok(htmlEx.includes('<table')&&htmlEx.includes(D)&&!/margin:\s*72pt/.test(htmlEx),'html de exame com data no fim da tabela');
-ok(/margin:\s*72pt/.test(R.htmlRico(p,{tipo:'receita'}))&&!R.htmlRico(p,{tipo:'receita'}).includes('<table'),'receita segue com 72pt, sem tabela de rodapé');
+ok(!htmlEx.includes('<table')&&!htmlEx.includes(D),'t127: html de exame sem data');
+ok(!/margin:\s*72pt/.test(R.htmlRico(p,{tipo:'receita'}))&&!R.htmlRico(p,{tipo:'receita'}).includes('<table'),'t127: receita sem 72pt e sem tabela de rodapé');
 const xmlRec2=R.documentXml(p,{tipo:'receita'});
-ok(xmlRec2.includes(D)&&xmlRec2.includes('w:before="1440"')&&!xmlRec2.includes('footerReference'),'receita mantém data no corpo');
-ok(R.temData('receita')&&R.temData('mapa')&&!R.temData('consulta-m')&&!R.temData('consulta-f')&&!R.temData('atendimento'));
+ok(!xmlRec2.includes(D)&&!xmlRec2.includes('footerReference'),'t127: receita sem data no corpo');
+ok(!R.temData('receita')&&!R.temData('mapa')&&!R.temData('consulta-m')&&!R.temData('consulta-f')&&!R.temData('atendimento'),'t127: nenhum modelo tem data automática');
 const pCm=R.montar({tipo:'consulta-m',data:D});
 ok(!pCm.some(l=>R.ehData(l))&&!pCm.includes(D),'consulta-m sem data');
 const xmlCm=R.documentXml(pCm,{tipo:'consulta-m'});
@@ -131,13 +129,12 @@ ok(!htmlCm.includes(D)&&!/margin:\s*72pt/.test(htmlCm)&&!htmlCm.includes('<table
 ok(!R.montar({tipo:'atendimento',texto:'nota',data:D}).some(l=>R.ehData(l)),'texto livre sem data');
 ok(!R.montar({tipo:'consulta-f',data:D}).some(l=>R.ehData(l)),'consulta-f sem data');
 const {execSync}=require('child_process');
-const foot=execSync('unzip -p /tmp/docx-out/mapa.docx word/footer1.xml',{encoding:'utf8'});
-ok(foot.includes(D),'data no rodapé do mapa');
+ok(!fs.existsSync('/tmp/docx-out/mapa.docx')||(()=>{try{execSync('unzip -p /tmp/docx-out/mapa.docx word/footer1.xml',{stdio:'pipe'});return false;}catch(e){return true;}})(),'t127: docx do mapa sem footer1.xml');
 const corpoMapa=execSync('unzip -p /tmp/docx-out/mapa.docx word/document.xml',{encoding:'utf8'});
-ok(!corpoMapa.includes(D)&&corpoMapa.includes('titlePg'),'mapa: data só no footer');
+ok(!corpoMapa.includes(D)&&!corpoMapa.includes('footerReference'),'t127: mapa sem data e sem rodapé');
 const corpoRec=execSync('unzip -p /tmp/docx-out/receita.docx word/document.xml',{encoding:'utf8'});
-ok(corpoRec.includes(D)&&!corpoRec.includes('footerReference'),'receita: data no corpo');
-ok(corpoRec.includes('w:before="1440"'),'receita docx com 72pt antes da data');
+ok(!corpoRec.includes(D)&&!corpoRec.includes('footerReference'),'t127: receita sem data no corpo');
+ok(!corpoRec.includes('w:before="1440"'),'t127: receita docx sem 72pt da data');
 const corpoCm=execSync('unzip -p /tmp/docx-out/consulta-m.docx word/document.xml',{encoding:'utf8'});
 ok(!/\d{2}\/\d{2}\/\d{4}/.test(corpoCm)&&!corpoCm.includes('footerReference'),'consulta-m arquivo sem data');
 const corpoAt=execSync('unzip -p /tmp/docx-out/atendimento.docx word/document.xml',{encoding:'utf8'});
@@ -185,7 +182,7 @@ ok(/caches\.delete/.test(sw),'apaga caches antigos');
 ok(/TIMEOUT\s*=\s*3000/.test(sw),'timeout de 3s');
 ok(/cache:\s*['"]no-store['"]/.test(sw),'fetch ignora cache HTTP');
 ok(!/localStorage/.test(sw)&&!/sessionStorage/.test(sw),'SW sem storage');
-ok(/padrao-softclyn-v1/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+ok(/padrao-softclyn-v3/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
 ok(/index\.html/.test(sw)&&/manifest\.json/.test(sw));
 const tplSw=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
 ok(/serviceWorker\.register\(\s*['"]\.\/sw\.js['"]\s*,\s*\{\s*scope:\s*['"]\.\/['"]\s*\}/.test(tplSw),'registro com escopo relativo');
@@ -422,9 +419,9 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   const docs=['eco','holter','mapa'].map(id=>({par:mg(id).p.concat(['','09/12/2026']),tipo:id}));
   const vx=R.documentXmlVarios(docs).xml;
   ok((vx.match(/w:pageBreakBefore/g)||[]).length===2,'duas quebras de página para três exames');
-  ok(/footerReference w:type="default"/.test(vx)&&!/titlePg/.test(vx),'data no rodapé de todas as páginas');
+  ok(!/footerReference/.test(vx),'t127: vários exames sem rodapé de data');
   const um=R.documentXml(docs[0].par,{tipo:'eco'});
-  ok(/footerReference w:type="first"/.test(um)&&/titlePg/.test(um),'docx de um exame mantém o rodapé de antes');
+  ok(!/footerReference/.test(um),'t127: docx de um exame sem rodapé de data');
   const uv=R.docxVarios(docs,assets); ok(uv[0]===0x50&&uv.length>3000&&!Buffer.from(uv).includes('word/media'),'docx vários gerado, sem imagens');
 }
 // ---- t98 Controle de PA ----
@@ -446,7 +443,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   const ids=R.tiposDaAba('prescricoes').map(t=>t.id);
   ok(ids.join()==='vitd-b12-mg,b12-injetavel,noripurum','prescrições: 3 modelos na ordem');
   const n=R.estrutura('noripurum').map(l=>R.semMarcas(l));
-  ok(n.join('\n')===['NOME: ','','USO ENDOVENOSO:','-NORIPURUM OU FERROPURUM 1AMP + SF0,9% 100ML','APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS','','','','','','','','','CONGONHAL, '+R.dataExtenso()].join('\n'),'noripurum: texto do modelo');
+  ok(n.join('\n')===['NOME: ','','USO ENDOVENOSO:','-NORIPURUM OU FERROPURUM 1AMP + SF0,9% 100ML','APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS'].join('\n'),'noripurum: texto do modelo, sem a linha CONGONHAL e sem as linhas em branco finais');
   const b=R.estrutura('b12-injetavel').map(l=>R.semMarcas(l));
   ok(b.indexOf('-BEDOZE  5MG/ML')>0&&b.includes('APLICAR 1 AMPOLA POR SEMANA POR 6 SEMANAS')&&b.includes('EM SEGUIDA APLICAR 1 AMPOLA, UMA VEZ POR MÊS, CONTÍNUO')&&b.includes('USO INTRAMUSCULAR:'),'b12: texto do modelo');
   const v=R.estrutura('vitd-b12-mg').map(l=>R.semMarcas(l));
@@ -457,7 +454,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(R.nomeArquivo(R.estrutura('noripurum'),'noripurum','09/12/2026')==='noripurum-09-12-2026.docx','prescrição sem nome: nome padrão');
   const mn=R.margens(R.estrutura('noripurum'),{tipo:'noripurum'});
   ok(mn.depois[0]===160&&mn.depois[2]===160&&mn.antes.every(x=>x===0),'prescrição: espaçamento do receituário (8 pt depois de cada linha)');
-  ok(!R.temData('noripurum'),'prescrição: sem a data dd/mm/aaaa separada (data na linha CONGONHAL)');
+  ok(!R.temData('noripurum'),'prescrição: sem a data dd/mm/aaaa separada');
   const docs=ids.map(id=>({par:R.estrutura(id),tipo:id}));
   const vx=R.documentXmlVarios(docs).xml;
   ok((vx.match(/w:pageBreakBefore/g)||[]).length===2,'prescrições selecionadas: uma por página');
@@ -473,12 +470,12 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(dif===2,'risco: F e M diferem só nas duas linhas de concordância');
   ok(lf.includes('ESCORE DE LEE:')&&lf.includes('ESCORE AUB-HAS2:')&&lf.includes('IDADE ≥ 75 ANOS: 1 PONTO')&&lf.includes('HB < 12: 1 PONTO'),'risco: bloco de escores linha a linha');
   ok(f.filter(l=>R.infoLinha(l).dest).length===2,'risco: duas linhas em amarelo como no modelo');
-  ok(lf[lf.length-2]==='______________________'&&/^CONGONHAL, /.test(lf[lf.length-1])&&R.infoLinha(f[f.length-1]).quebra,'risco: assinatura e data em página própria');
+  ok(lf[lf.length-1]==='______________________','t124: risco termina na linha de assinatura, sem a linha CONGONHAL/data');
   ok(R.infoLinha(f[2]).centro&&R.semMarcas(f[2])==='RISCO CIRÚRGICO','risco: título centralizado');
   ok(R.nomeArquivo(f,'risco-cirurgico-f','09/12/2026')==='risco-cirurgico-f-09-12-2026.docx','risco: arquivo no padrão dos atendimentos');
   ok(!R.temData('risco-cirurgico-f'),'risco: sem data dd/mm/aaaa extra');
   const xf=R.documentXml(f,{tipo:'risco-cirurgico-f'});
-  ok(!/[\u0001-\u0007\uE007]/.test(xf)&&/<w:pageBreakBefore\/>/.test(xf)&&/w:highlight w:val="yellow"/.test(xf),'risco: docx sem marcas internas, com quebra e destaque');
+  ok(!/[\u0001-\u0007\uE007]/.test(xf)&&!/<w:pageBreakBefore\/>/.test(xf)&&/w:highlight w:val="yellow"/.test(xf),'t124: risco: docx sem marcas internas, sem a quebra da página da data, com destaque');
 }
 
 
@@ -535,7 +532,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
 {
   const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8'), idx=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
   ok(!/\.l1|\.l2|\.ln\b|@@LOGO@@|@@END@@|logo\.png|endereco\.jpg|prefeitura/i.test(tpl.replace(/title="[^"]*"/g,'')),'t123: o modelo da página não tem logo, endereço nem referência à prefeitura');
-  ok(!/data:image\/(png|jpeg);base64/.test(idx)&&!/prefeitura/i.test(idx),'t123: index.html sem imagens embutidas nem texto da prefeitura (a cidade CONGONHAL continua só no texto da data das Prescrições padrão)');
+  ok(!/data:image\/(png|jpeg);base64/.test(idx)&&!/prefeitura/i.test(idx),'t123: index.html sem imagens embutidas nem texto da prefeitura');
   ok(!/<w:drawing|r:embed|<w:pict/.test(assets.header),'t123: header1.xml do Word sem desenho/imagem');
   const par=R.montar({tipo:'receita',nome:'p. exemplo',texto:'-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12/12H\n\n-INSULINA NPH\nAPLICAR 20 UI PELA MANHÃ E 10 UI À NOITE',data:D});
   const tp=R.textoPuro(par,{tipo:'receita'});
@@ -543,7 +540,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(!/[<>]|font|style|\u0001|\u0002|\u0003|\u0004|\u0005|\uE007|\uE008/i.test(tp),'t123: texto puro sem HTML, fonte, estilo nem marcas internas');
   ok(!/\r|\u00A0|[ \t]+\n|\n{4,}/.test(tp),'t123: texto puro sem CR, NBSP, espaços no fim da linha nem 3+ linhas em branco');
   ok(/-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12\/12H\n/.test(tp),'t123: quebras de linha preservadas');
-  ok(tp.endsWith(D),'t123: data no fim');
+  ok(!tp.includes(D)&&/APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE$/.test(tp),'t127: texto copiado sem data no fim');
   const hs=R.htmlSimples(par,{tipo:'receita'});
   ok(/^<p>/.test(hs)&&!/style|class|font|<span|<div|<table|size=/i.test(hs),'t123: HTML simples só com <p> e <br>, sem style/class/font');
   ok(hs.replace(/<br>/g,'\n').replace(/<\/p><p>/g,'\n\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&')===tp.replace(/\n{3,}/g,'\n\n').replace(/^\n+|\n+$/g,''),'t123: HTML simples tem o mesmo texto do texto puro (blocos separados por linha em branco): '+hs.slice(0,160));
@@ -566,6 +563,70 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
     ok(nov.includes('function htmlParaTexto')&&nov.includes('RE_INVISIVEIS'),'t123: normalizar.js derivado do limpador (com a opção manterTabs)');
   }
   ok(!/localStorage|sessionStorage|document\.cookie|indexedDB/.test(fs.readFileSync(path.join(__dirname,'../src/normalizar.js'),'utf8')),'t123: normalizador sem armazenamento');
+}
+
+// ---- t124: sem espaço do cabeçalho; sem CONGONHAL/data nas prescrições; sem menções em nenhum modelo ----
+{
+  const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
+  ok(/\.page\{[^}]*padding:20mm 14\.98mm 22\.51mm 15\.01mm/.test(tpl),'t124: folha com margem superior de 20 mm');
+  ok(/\.hdr\{display:none\}/.test(tpl)&&!/height:34\.5mm/.test(tpl),'t124: espaço do cabeçalho removido');
+  ok(!/padding-top:calc\(6mm \+ 18pt\)/.test(tpl),'t124: sem o recuo de 6 mm + 18 pt acima do texto');
+  R.TIPOS.forEach(t=>{
+    const e=R.estrutura(t.id).map(l=>R.semMarcas(l)).join('\n');
+    const m=R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}).map(l=>R.semMarcas(l)).join('\n');
+    ok(!/congonhal|prefeitura/i.test(e+'\n'+m),'t124: modelo '+t.id+' sem Congonhal/prefeitura');
+    const x=R.documentXml(R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}),{tipo:t.id});
+    ok(!/congonhal|prefeitura/i.test(x)&&!/headerReference/.test(x),'t124: docx de '+t.id+' sem Congonhal/prefeitura e sem cabeçalho');
+    const u=Buffer.from(R.docx(R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}),assets,{tipo:t.id}));
+    ok(!u.includes('word/header1.xml')&&!u.includes('word/media'),'t124: pacote docx de '+t.id+' sem header1.xml');
+  });
+  ['noripurum','b12-injetavel','vitd-b12-mg'].forEach(id=>{
+    const e=R.estrutura(id).map(l=>R.semMarcas(l));
+    ok(e[e.length-1]!==''&&!/\d{1,2} de [a-zç]+ de \d{4}/.test(e.join('\n'))&&!/\d{2}\/\d{2}\/\d{4}/.test(e.join('\n')),'t124: '+id+' sem data e sem linhas em branco no fim');
+    const tp=R.textoPuro(R.montar({tipo:id,nome:'p. exemplo',texto:'',data:D}),{tipo:id});
+    ok(!/congonhal/i.test(tp)&&!/\d{1,2} de [a-zç]+ de \d{4}/.test(tp),'t124: '+id+' copiado sem Congonhal e sem data');
+  });
+  // datas automáticas que NÃO são Congonhal: exames e receituário continuam com dd/mm/aaaa no fim (decisão do Marcell)
+  ok(!R.temData('receita')&&!R.temData('mapa')&&!R.temData('controle-de-pa'),'t127: nenhum modelo tem data automática (o Softclyn põe a data)');
+}
+
+// ---- fonte Softclyn (PDF de referência, medido) e t127: colagem de qualquer fonte ----
+{
+  const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
+  ok(/font-family:'DejaVu Serif Condensed','DejaVu Serif',serif/.test(tpl)&&!/Calibri/.test(tpl),'fonte: folha/impressão em DejaVu Serif Condensed com fallback DejaVu Serif, serif; sem Calibri');
+  ok(/font-size:11pt/.test(tpl),'fonte: 11 pt na folha');
+  const st=R.docx?null:null;
+  const u=Buffer.from(R.docx(R.montar({tipo:'receita',nome:'p. exemplo',texto:'',data:D}),assets,{tipo:'receita'}));
+  ok(u.length>0,'docx gerado');
+  const Nn=require('../src/normalizar.js');
+  const P=(t,o)=>Nn.prepararColagem(t,o);
+  // Word: HTML com mso-* e spans de fonte; o texto puro do Word já vem sem formatação
+  const wordHtml='<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style><!-- p.MsoNormal {mso-style:x} --></style></head><body><!--StartFragment--><p class="MsoNormal"><span style="font-family:Aptos;mso-fareast-font-family:Aptos">NOME: P. EXEMPLO</span></p><p class="MsoNormal"><span style="font-family:Aptos">SOLICITO:</span></p><p class="MsoListParagraph"><span style="font-family:Symbol">·<span style="font:7.0pt">&nbsp;&nbsp;</span></span><span style="font-family:Aptos">HEMOGRAMA COMPLETO</span></p><!--EndFragment--></body></html>';
+  ok(P('NOME: P. EXEMPLO\r\n\r\nSOLICITO:\r\n\r\n· HEMOGRAMA COMPLETO\r\n')==='NOME: P. EXEMPLO\n\nSOLICITO:\n\n-HEMOGRAMA COMPLETO\n','t127 Word texto puro: CRLF, marcador · vira -');
+  const wh=P('',{html:wordHtml});
+  ok(/NOME: P\. EXEMPLO/.test(wh)&&/SOLICITO:/.test(wh)&&/-HEMOGRAMA COMPLETO/.test(wh)&&!/mso|Aptos|font|style|<|>/i.test(wh),'t127 Word só HTML: texto sem mso/spans/fonte: '+JSON.stringify(wh));
+  ok(P('TEXTO PURO',{html:wordHtml})==='TEXTO PURO','t127: havendo texto puro, o HTML é ignorado');
+  // PDF: quebras no meio da frase e hifenização
+  const pdf='Paciente refere dor torácica aos esforços há três dias, com\nmelhora ao repouso. Nega febre e nega falta de ar aos\nesforços.\nHipertensão e hiper-\ntensão? Não.\n\n-LOSARTANA 50MG\ntomar 01 comprimido\n';
+  const pp=P(pdf);
+  ok(pp.indexOf('com melhora ao repouso. Nega febre e nega falta de ar aos esforços.')>0,'t127 PDF: quebras no meio da frase juntadas: '+JSON.stringify(pp));
+  ok(pp.indexOf('Hipertensão e hipertensão? Não.')>0,'t127 PDF: hifenização desfeita');
+  ok(pp.indexOf('-LOSARTANA 50MG\ntomar 01 comprimido')>0,'t127 PDF: linhas curtas de medicamento/posologia não são juntadas');
+  ok(P('linha longa que termina com hífen de palavra composta-\nOUTRA LINHA').indexOf('composta-\nOUTRA')>0,'t127: hífen seguido de maiúscula não é juntado');
+  // WhatsApp
+  const wa='*LOSARTANA 50MG*\n_tomar_ 1 cp\n2*3 e 5 * 4\n* item lista\narquivo_nome_x\n~tachado~';
+  const wp=P(wa);
+  ok(wp==='LOSARTANA 50MG\ntomar 1 cp\n2*3 e 5 * 4\n-item lista\narquivo_nome_x\ntachado','t127 WhatsApp: marcadores seguros removidos, 2*3, 5 * 4, a_b e lista preservados: '+JSON.stringify(wp));
+  // bullets e numeração
+  ok(P('• UM\n▪ DOIS\n- TRÊS\n– QUATRO\n* CINCO')==='-UM\n-DOIS\n-TRÊS\n-QUATRO\n-CINCO','t127: marcadores viram -ITEM');
+  ok(P('1. UM\n2) DOIS\n10. DEZ')==='1- UM\n2- DOIS\n10- DEZ','t127: numeração 1. / 2) vira 1- / 2-');
+  ok(P('PA 120/80. PESO 70 KG')==='PA 120/80. PESO 70 KG','t127: texto comum inalterado');
+  // invisíveis e NBSP
+  ok(P('A\u00A0B\u200bC')==='A BC','t127: NBSP e zero-width');
+  // Controle de PA mantém tabulação
+  ok(P('DATA\tHORÁRIO\tPA',{manterTabs:true})==='DATA\tHORÁRIO\tPA','t127: Controle de PA mantém tabs');
+  // página usa prepararColagem nos dois editores
+  ok((tpl.match(/prepararColagem\(/g)||[]).length>=3,'t127: página aplica prepararColagem na colagem (editor e pilha)');
 }
 
 console.log(n+' testes OK');

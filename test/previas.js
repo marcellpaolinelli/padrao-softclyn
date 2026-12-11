@@ -28,6 +28,8 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',d=>b+=d)
     await ex(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('mapa')`);await sleep(300);
     await ex(`(function(){var p=document.querySelector('#editor p');if(p)p.textContent='NOME: P. EXEMPLO';})()`);await sleep(300);await shot(`exames-${suf}.png`);
     await ex(`ReceituarioUI.setAba('atendimentos')`);await sleep(300);await shot(`atendimentos-${suf}.png`);
+    await ex(`ReceituarioUI.setAba('prescricoes');ReceituarioUI.setTipo('vitd-b12-mg')`);await sleep(300);await shot(`prescricoes-${suf}.png`);
+    await ex(`ReceituarioUI.setAba('atendimentos');ReceituarioUI.setTipo('risco-cirurgico-f')`);await sleep(300);await shot(`risco-${suf}.png`);
   }
   console.log('previas ok');ws.close();ch.kill('SIGKILL');srv.close();process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

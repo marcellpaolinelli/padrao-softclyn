@@ -36,10 +36,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 .bar button.sec:hover{background:#ffffff22}
 .bar #msg{font-size:12px;min-width:8em}
 .stage{display:flex;justify-content:center;padding:24px 16px 48px}
-.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:0 14.98mm 22.51mm 15.01mm;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;color:#000;text-align:left}
-.hdr{padding-top:4.99mm;height:34.5mm;position:relative;margin:0 -14.98mm 0 -15.01mm;pointer-events:none;user-select:none}
-#editor,.editor-imp{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
-#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 14.98mm 22.51mm 15.01mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
+.hdr{display:none} /* t124: sem o espaço do cabeçalho onde ficava o logo; margem superior de 20 mm na .page */
+#editor,.editor-imp{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
+#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
 #editor p.bloco,.editor-imp p.bloco{margin:0 0 8pt}
 #editor .subw,.editor-imp .subw{text-decoration:underline}
@@ -71,7 +71,7 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
   .page{width:210mm;min-height:297mm;margin:0;box-shadow:none;background:#fff;overflow:hidden}
   .page.exame{height:297mm;min-height:297mm}
   #editor,#editor p{caret-color:transparent;outline:none}
-  #editor p,#data{font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-transform:uppercase;color:#000}
+  #editor p,#data{font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-transform:uppercase;color:#000}
   #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
   .hdr,.page{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -98,8 +98,8 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 @media print{#pilha .page.destaque{animation:none}}
 body.pilha-ativa #pilha{display:flex}
 body.pilha-ativa #page{display:none}
-#pilha .editor-pilha{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
-#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+#pilha .editor-pilha{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
+#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #pilha .editor-pilha p.bloco{margin:0 0 8pt}
 #pilha .editor-pilha p.centro{text-align:center}
 #pilha .editor-pilha .subw{text-decoration:underline}
@@ -107,7 +107,7 @@ body.pilha-ativa #page{display:none}
 #pilha .editor-pilha p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
 #pilha .editor-pilha p.risco{line-height:1.15;margin-bottom:5pt}
 #pilha .editor-pilha .lpa{text-transform:none}
-#pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt}
+#pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt}
 #pilha .page.exame .data-pilha{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
 #pilha .page.sem-data .data-pilha{display:none}
 #pilha .page.exame .editor-pilha{padding-bottom:20pt}
@@ -416,8 +416,13 @@ var ASSETS=@@ASSETS@@;
     sincronizarNomeSessao();
     rotuloPosologia();
   }
-  function colarTexto(t){
-    t=String(t||'').replace(/\r\n?/g,'\n');
+  // t127: colagem de qualquer fonte (Word, PDF, WhatsApp, outros sistemas) → padrão Softclyn (ver src/normalizar.js, prepararColagem).
+  function prepararColagem(t,html,tipo){
+    try{ if(window.SoftclynTexto&&SoftclynTexto.prepararColagem) return SoftclynTexto.prepararColagem(t,{html:html||'',manterTabs:tipo==='controle-de-pa'}); }catch(e){}
+    return String(t||'').replace(/\r\n?/g,'\n');
+  }
+  function colarTexto(t,html){
+    t=prepararColagem(t,html,$('tipo').value);
     // receita: texto do sistema de prescrição vira a forma numérica padrão (NOME DOSE 0-0-1);
     // a forma escrita (inclusive EM JEJUM) fica na memória da sessão para o botão "Posologia escrita".
     var doSistema=false;
@@ -470,8 +475,9 @@ var ASSETS=@@ASSETS@@;
   ed.addEventListener('input',function(){normalizar();});
   ed.addEventListener('paste',function(e){
     e.preventDefault();
-    var t=(e.clipboardData&&e.clipboardData.getData('text/plain'))||'';
-    colarTexto(t);
+    var cd=e.clipboardData, t=(cd&&cd.getData('text/plain'))||'', h='';
+    try{ h=(cd&&cd.getData('text/html'))||''; }catch(x){}
+    colarTexto(t,h);
   });
   ed.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&!e.shiftKey){
@@ -627,7 +633,8 @@ var ASSETS=@@ASSETS@@;
       e.addEventListener('input',function(){ normalizarEm(e); salvarPilha(); });
       e.addEventListener('paste',function(ev){
         ev.preventDefault();
-        var t=((ev.clipboardData&&ev.clipboardData.getData('text/plain'))||'').replace(/\r\n?/g,'\n').toUpperCase();
+        var cdp=ev.clipboardData, hp=''; try{ hp=(cdp&&cdp.getData('text/html'))||''; }catch(x){}
+        var t=prepararColagem((cdp&&cdp.getData('text/plain'))||'',hp,id).toUpperCase();
         e.focus();
         try{document.execCommand('insertText',false,t);}catch(err){}
         normalizarEm(e); salvarPilha();
@@ -766,7 +773,7 @@ var ASSETS=@@ASSETS@@;
   }
   /* ---------- medicamentos da prescrição oral (ligar/desligar) ---------- */
   // Cada medicamento é um bloco: a linha "-MEDICAMENTO..." e as linhas seguintes até o próximo
-  // medicamento (ou até a linha CONGONHAL). Blocos desligados ficam guardados (com edições) na sessão.
+  // medicamento (ou até o fim do texto). Blocos desligados ficam guardados (com edições) na sessão.
   var medsOff = {};      // id do tipo -> { id do medicamento: true }
   var medsGuardados = {}; // id do tipo -> { id do medicamento: [linhas] }
   function tipoComMeds(id){ var t=R.tipo(id); return t && t.medicamentos ? t : null; }
@@ -802,7 +809,7 @@ var ASSETS=@@ASSETS@@;
       for(var j=k+1;j<t.medicamentos.length;j++){ var q=inicioBloco(padrao,t.medicamentos[j]); if(q>ini){ fim=q; break; } }
       bloco=padrao.slice(ini,fim);
     }
-    // posição: antes do próximo medicamento ligado que vem depois; senão antes de CONGONHAL
+    // posição: antes do próximo medicamento ligado que vem depois; senão no fim do texto
     var pos=-1;
     for(var j2=k+1;j2<t.medicamentos.length&&pos<0;j2++){ var q2=inicioBloco(par,t.medicamentos[j2]); if(q2>=0) pos=q2; }
     if(pos<0) pos=fimDosBlocos(par,t.medicamentos);

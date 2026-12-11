@@ -10,7 +10,7 @@
   var RE_FMT = /[\u0001-\u0004]/g;
   var FMT_DATAR = '\uE008';  // espaço de 72 pt antes da data, como no receituário (prescrições padrão)
   var FMT_RISCO = '\uE007';   // parágrafos do corpo do risco cirúrgico: entrelinha 1,15 e 5 pt depois (como o modelo)
-  var MARCA_DATA_CORPO = '\u0006'; // linha "CONGONHAL, d de mês de aaaa" com a data de hoje
+  var MARCA_DATA_CORPO = '\u0006'; // marca antiga da linha de data (não usada desde t124)
 
   function dataExtenso(d) {
     d = d || new Date();
@@ -19,8 +19,9 @@
   }
 
   // Prescrições padrão (modelos do Marcell). Espaçamento do receituário (8 pt depois de cada linha).
-  // A linha "CONGONHAL, d de mês de aaaa" fica no corpo, preenchida com a data de hoje e editável.
-  function corpoPrescricao(linhas) { return linhas.concat(['', FMT_DATAR + MARCA_DATA_CORPO]); }
+  // t124: sem linha de cidade/data.
+  // t124: Prescrições padrão sem a linha "CONGONHAL, data" e sem as linhas em branco que a empurravam para baixo.
+  function corpoPrescricao(linhas) { var l = linhas.slice(); while (l.length && l[l.length - 1] === '') l.pop(); return l; }
   var MED_ORAL = [
     { id: 'colecalciferol', nome: 'Colecalciferol 7000 UI', inicio: '-COLECALCIFEROL' },
     { id: 'mecobalamina', nome: 'Mecobalamina 1000 mcg', inicio: '-MECOBALAMINA' },
@@ -57,7 +58,7 @@
   ];
 
   // Risco cirúrgico (modelos do Marcell). Blocos de escores: linhas separadas por quebras de linha,
-  // como no original. No original a data "CONGONHAL, ..." cai sozinha no topo da página 3.
+  // como no original. No original a data caía sozinha no topo da página 3.
   function corpoRisco(fem) {
     var enc = fem ? 'ENCAMINHADA' : 'ENCAMINHADO';
     var beg = fem ? 'BEG, CORADA, HIDRATADA, ANICTÉRICA, ACIANÓTICA' : 'BEG, CORADO, HIDRATADO, ANICTÉRICO, ACIANÓTICO';
@@ -133,7 +134,7 @@
     ];
     p = p.concat(escores);
     p.push('______________________');
-    p.push(FMT_QDATA + MARCA_DATA_CORPO);
+    // t124: linha "CONGONHAL, data" removida (a linha de assinatura "______" fica)
     return p;
   }
   var RISCOS = [
@@ -266,14 +267,15 @@
   }
 
   function dataNoRodape(tipoId) {
+    return false; // t127/t128: sem data automática (o Softclyn põe a data)
     var t = tipoId && tipo(tipoId);
     if (t && t.semData) return false;
     return !!(tipoId && abaDoTipo(tipoId).id === 'exames');
   }
+  // t127/t128: o Softclyn já põe a data e a assinatura, então nenhum modelo leva a data dd/mm/aaaa automática
+  // (nem no corpo, nem no rodapé dos exames, nem no Word, na impressão ou no Copiar).
   function temData(tipoId) {
-    var t = tipoId && tipo(tipoId);
-    if (t && t.semData) return false;
-    return !(tipoId && abaDoTipo(tipoId).id === 'atendimentos');
+    return false;
   }
   function aposCadaLinha(tipoId) {
     if (!tipoId) return false;
@@ -333,7 +335,7 @@
 
 
   // Estrutura inicial da folha (sem a data, que fica fixa no fim).
-  var ESPACO_APOS_TIMBRE = 360; // 18 pt a mais entre o cabeçalho e o texto
+  var ESPACO_APOS_TIMBRE = 0; // t124: sem cabeçalho/logo, sem os 18 pt extras após o timbre
   var ESPACO_ANTES_DATA = 1440; // 72 pt (~5 linhas) para assinar acima da data
 
   function estrutura(id) {
@@ -352,7 +354,7 @@
       }
     }
     if (t.corpo && t.corpo.length) {
-      t.corpo.forEach(function (l) { p.push(l.indexOf(MARCA_DATA_CORPO) >= 0 ? l.replace(MARCA_DATA_CORPO, 'CONGONHAL, ' + dataExtenso()) : l); });
+      t.corpo.forEach(function (l) { p.push(l.indexOf(MARCA_DATA_CORPO) >= 0 ? l.replace(MARCA_DATA_CORPO, '') : l); });
     }
     return p;
   }
@@ -499,7 +501,7 @@
   function ptTw(tw) { var v = tw / 20; return (Math.round(v * 100) / 100) + 'pt'; }
   function paraHtml(l, i, sp, rodape, antesEx) {
     var f = infoLinha(l); l = f.texto;
-    var top = i === 0 ? 18 : 0;
+    var top = i === 0 ? ESPACO_APOS_TIMBRE / 20 : 0;
     if (!rodape && ehData(l)) top += 72;
     if (f.dataR) top += ESPACO_ANTES_DATA / 20;
     top += (antesEx || 0) / 20;
@@ -518,17 +520,17 @@
     if (l === '') conteudo = '&nbsp;';
     else if (f.sub) conteudo = up(l).split('\t').map(function (t) { return t === '' ? '' : '<u>' + htmlComLPa(t) + '</u>'; }).join('\t');
     else conteudo = htmlComLPa(up(l));
-    return '<p style="margin:' + m + ';font-family:Calibri,sans-serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
+    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
   }
   function htmlRico(par, opts) {
     par = parDoTipo(par, opts);
     var rodape = optsRodape(opts), partes = rodape ? corpoSemData(par) : { corpo: par, data: '' };
     var use = partes.corpo, mg = margens(use, opts), sp = mg.depois;
-    var h = '<div style="font-family:Calibri,sans-serif;font-size:11pt">';
+    var h = '<div style="font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt">';
     if (rodape) {
       h += '<table style="width:100%;height:220mm;border:none;border-collapse:collapse" width="100%"><tr><td style="vertical-align:top">';
       use.forEach(function (l, i) { h += paraHtml(l, i, sp, true, mg.antes[i]); });
-      h += '</td></tr><tr><td style="vertical-align:bottom;height:18pt;font-family:Calibri,sans-serif;font-size:11pt;text-transform:uppercase;text-align:left">' + esc(partes.data) + '</td></tr></table>';
+      h += '</td></tr><tr><td style="vertical-align:bottom;height:18pt;font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;text-transform:uppercase;text-align:left">' + esc(partes.data) + '</td></tr></table>';
     } else {
       use.forEach(function (l, i) { h += paraHtml(l, i, sp, false, mg.antes[i]); });
     }
@@ -585,16 +587,16 @@
   }
   function sectXml(rodape, rodapeTodas) {
     if (!rodape) {
-      return '<w:headerReference w:type="default" r:id="rId6"/><w:pgSz w:w="11906" w:h="16838"/>' +
-        '<w:pgMar w:top="865" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
+      return '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
         '<w:cols w:space="720"/><w:docGrid w:linePitch="360"/>';
     }
     var f = rodapeTodas
       ? '<w:footerReference w:type="default" r:id="rId7"/>'
       : '<w:footerReference w:type="first" r:id="rId7"/><w:titlePg/>';
-    return '<w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId6"/>' + f +
+    return '' + f +
       '<w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="865" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
+      '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
       '<w:cols w:space="720"/>' + (rodapeTodas ? '' : '') + '<w:docGrid w:linePitch="360"/>';
   }
   function envolverDoc(b, sect) {
@@ -650,18 +652,18 @@
     return Uint8Array.from(Buffer.from(s, 'base64'));
   }
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ' + NS + '>' +
-    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="DejaVu Serif Condensed" w:hAnsi="DejaVu Serif Condensed" w:eastAsia="DejaVu Serif Condensed" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:spacing w:after="40"/></w:pPr></w:pPrDefault></w:docDefaults>' +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
     '<w:style w:type="paragraph" w:styleId="Cabealho"><w:name w:val="header"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4252"/><w:tab w:val="right" w:pos="8504"/></w:tabs></w:pPr></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="SemEspaamento"><w:name w:val="No Spacing"/><w:qFormat/><w:pPr><w:suppressAutoHyphens/></w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Times New Roman"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="SemEspaamento"><w:name w:val="No Spacing"/><w:qFormat/><w:pPr><w:suppressAutoHyphens/></w:pPr><w:rPr><w:rFonts w:ascii="DejaVu Serif Condensed" w:hAnsi="DejaVu Serif Condensed" w:eastAsia="DejaVu Serif Condensed" w:cs="Times New Roman"/></w:rPr></w:style>' +
     '<w:style w:type="paragraph" w:customStyle="1" w:styleId="RECEITA"><w:name w:val="RECEITA"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="160"/></w:pPr><w:rPr><w:caps/></w:rPr></w:style>' +
     '</w:styles>';
   var SETTINGS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings ' + NS + '><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="pt-BR"/><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>';
-  var CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>';
+  var CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>';
   var CT_RODAPE = CT.replace('</Types>', '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>');
   var RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
-  var DOCRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>';
+  var DOCRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>';
   var DOCRELS_RODAPE = DOCRELS.replace('</Relationships>', '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
   var HDRRELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.jpeg"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>';
 
@@ -672,8 +674,7 @@
       { name: 'word/document.xml', data: utf8(docXml) },
       { name: 'word/_rels/document.xml.rels', data: utf8(rodape ? DOCRELS_RODAPE : DOCRELS) },
       { name: 'word/styles.xml', data: utf8(STYLES) },
-      { name: 'word/settings.xml', data: utf8(SETTINGS) },
-      { name: 'word/header1.xml', data: utf8(assets.header) }
+      { name: 'word/settings.xml', data: utf8(SETTINGS) }
     ];
     // t123: sem logo nem imagem de endereço no cabeçalho (o header1.xml é só espaço em branco, com a mesma altura do timbre)
     if (assets.logo && assets.endereco) {

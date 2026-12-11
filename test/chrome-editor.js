@@ -402,14 +402,14 @@ async function waitPort() {
     await shot('numerica-antes.png');
     await evalFn(`document.getElementById('bposo').click()`);
     let numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const esperado=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-FUROSEMIDA 40MG','TOMAR 01 COMPRIMIDO PELA MANHÃ E 01 COMPRIMIDO ÀS 16H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS CAFÉ DA MANHÃ E 01 COMPRIMIDO APÓS JANTAR','','USO SUBCUTÂNEO CONTÍNUO:','','-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE','',hoje.split('-').join('/')].join('\n');
+    const esperado=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-FUROSEMIDA 40MG','TOMAR 01 COMPRIMIDO PELA MANHÃ E 01 COMPRIMIDO ÀS 16H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS CAFÉ DA MANHÃ E 01 COMPRIMIDO APÓS JANTAR','','USO SUBCUTÂNEO CONTÍNUO:','','-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'].join('\n');
     if(numLer!==esperado) throw new Error('formatação numérica inesperada:\n'+numLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('após a escrita o botão deveria virar Posologia numérica: '+await evalFn(`ReceituarioUI.rotuloPosologia()`));
     if(await evalFn(`ReceituarioUI.estadoPosologia()`)!=='escrita') throw new Error('estado deveria ser escrita');
     const clsEsp=await evalFn(`(function(){var ps=[].slice.call(document.querySelectorAll('#editor p'));return ps.every(function(p){var v=(p.textContent||'').replace(/\\s/g,'');return v===''||p.className==='bloco';});})()`);
     if(!clsEsp) throw new Error('receita deveria manter 8 pt após cada linha');
     const dataTop=await evalFn(`getComputedStyle(document.getElementById('data')).marginTop`);
-    if(dataTop!=='96px') throw new Error('data deveria manter 72pt antes: '+dataTop);
+    if(await evalFn(`getComputedStyle(document.getElementById('data')).display`)!=='none') throw new Error('t127: a data não deve aparecer na receita');
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo da receita deveria ser o nome do paciente');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('numerica-depois.png');
@@ -419,7 +419,7 @@ async function waitPort() {
     // volta para a forma numérica e de novo para a mesma escrita
     await evalFn(`document.getElementById('bposo').click()`);
     numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const esperadoNum=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','LOSARTANA 50MG 1-0-1','FUROSEMIDA 40MG 1-1-0','METFORMINA 850MG 1-0-1','INSULINA NPH 20-0-10','',hoje.split('-').join('/')].join('\n');
+    const esperadoNum=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','LOSARTANA 50MG 1-0-1','FUROSEMIDA 40MG 1-1-0','METFORMINA 850MG 1-0-1','INSULINA NPH 20-0-10'].join('\n');
     if(numLer!==esperadoNum) throw new Error('volta para a numérica inesperada:\n'+numLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('após a volta o botão deveria ser Posologia escrita');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
@@ -488,14 +488,14 @@ async function waitPort() {
     await colarSis(SISTEMA);
     await sleep(150);
     let sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const numEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','',hoje.split('-').join('/')].join('\n');
+    const numEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0'].join('\n');
     if(sisLer!==numEsp) throw new Error('sistema → numérica inesperada:\n'+sisLer);
     if(/PERÍODO|INDETERMINADO|RECOMENDA|CÁLCICA|\|/.test(sisLer)) throw new Error('termos extras não foram ignorados');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('documentos-sistema-numerica.png');
     await evalFn(`document.getElementById('bposo').click()`);
     sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const escEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1'.replace(/.*/,'-ROSUVASTATINA 40MG'),'TOMAR 01 COMPRIMIDO À NOITE','','-PANTOPRAZOL 40MG','TOMAR 01 COMPRIMIDO CEDO EM JEJUM','',hoje.split('-').join('/')].join('\n');
+    const escEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1'.replace(/.*/,'-ROSUVASTATINA 40MG'),'TOMAR 01 COMPRIMIDO À NOITE','','-PANTOPRAZOL 40MG','TOMAR 01 COMPRIMIDO CEDO EM JEJUM'].join('\n');
     if(sisLer.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')!==escEsp.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')) throw new Error('numérica → escrita inesperada:\n'+sisLer);
     if(!sisLer.includes('-ROSUVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE\n\n-PANTOPRAZOL 40MG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('blocos escritos inesperados:\n'+sisLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('botão deveria ser Posologia numérica após converter o sistema');
@@ -507,7 +507,7 @@ async function waitPort() {
     if(!sisLer.includes('TOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('ida-volta-ida do sistema deveria manter EM JEJUM: '+sisLer);
     const clsSis=await evalFn(`(function(){var ps=[].slice.call(document.querySelectorAll('#editor p'));return ps.every(function(p){var v=(p.textContent||'').replace(/\\s/g,'');return v===''||p.className==='bloco';});})()`);
     if(!clsSis) throw new Error('8 pt após cada linha deveria continuar');
-    if(await evalFn(`getComputedStyle(document.getElementById('data')).marginTop`)!=='96px') throw new Error('data deveria manter 72pt');
+    if(await evalFn(`getComputedStyle(document.getElementById('data')).display`)!=='none') throw new Error('t127: a data não deve aparecer');
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo deveria ser o do paciente');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('documentos-sistema-escrita.png');
@@ -520,7 +520,7 @@ async function waitPort() {
     await colarSis(SISTEMA_REAL);
     await sleep(200);
     sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const numRealEsp = ['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','METOPROLOL 100MG 1-0-1','LOSARTANA 25MG 0-0-1','EZETIMIBA 10MG 0-0-1','ESPIRONOLACTONA 25MG 1-0-0','DOMPERIDONA 10MG 1-1-1','DIGOXINA 0,25MG 1/2-0-0','DAPAGLIFLOZINA 10MG 1-0-0','COLECALCIFEROL 7.000UI 2 CÁPSULAS 1X/SEMANA','ÁCIDO ACETILSALICÍLICO 100MG 0-1-0','',hoje.split('-').join('/')].join('\n');
+    const numRealEsp = ['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','METOPROLOL 100MG 1-0-1','LOSARTANA 25MG 0-0-1','EZETIMIBA 10MG 0-0-1','ESPIRONOLACTONA 25MG 1-0-0','DOMPERIDONA 10MG 1-1-1','DIGOXINA 0,25MG 1/2-0-0','DAPAGLIFLOZINA 10MG 1-0-0','COLECALCIFEROL 7.000UI 2 CÁPSULAS 1X/SEMANA','ÁCIDO ACETILSALICÍLICO 100MG 0-1-0'].join('\n');
     if (sisLer !== numRealEsp) throw new Error('sistema real → numérica inesperada:\n' + sisLer);
     if (/PERÍODO|INDETERMINADO|QUANTIDADE:|CÁLCICA|POTÁSSICA|SUCCINATO,|OralComprimido/.test(sisLer)) throw new Error('termos extras do texto real não foram ignorados: ' + sisLer);
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
@@ -546,8 +546,8 @@ async function waitPort() {
     // t108: lista livre abreviada colada do Word (inclui o caso SANY D 7000)
     {
       const LIVRE108=['MEDICAMENTOS EM USO :','aas 100mg','aradois 25 mg 12/12H','anastrozol 1cp/dia','mirtazapina 15mg 1cp/noite','venlafaxina 150mg 1cp/manhã','anoro 1x/dia','trophic suplemento 1x/dia','D ORTO 1CP/MÊS','SANY D 7000 1CP/SEM','PROSSO 1CP/DIA','PERIVASC 450MG 2X','ROSUVA 10MG/NOITE'].join('\n');
-      const ESC108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-AAS 100MG','','-ARADOIS 25MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ANASTROZOL','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-MIRTAZAPINA 15MG','TOMAR 01 COMPRIMIDO À NOITE','','-VENLAFAXINA 150MG','TOMAR 01 COMPRIMIDO PELA MANHÃ','','USO INALATÓRIO:','','-ANORO','INALAR 1 VEZ AO DIA','','USO ORAL CONTÍNUO:','','TROPHIC SUPLEMENTO 1X/DIA','','-D ORTO','TOMAR 01 COMPRIMIDO UMA VEZ POR MÊS','','-SANY D 7000','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-PROSSO','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-PERIVASC 450MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ROSUVA 10MG','TOMAR 01 COMPRIMIDO À NOITE','',hoje.split('-').join('/')].join('\n');
-      const NUM108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','AAS 100MG','ARADOIS 25MG 1-0-1','ANASTROZOL 1-0-0','MIRTAZAPINA 15MG 0-0-1','VENLAFAXINA 150MG 1-0-0','ANORO 1X/DIA','TROPHIC SUPLEMENTO 1X/DIA','D ORTO 1 COMPRIMIDO 1X/MÊS','SANY D 7000 1 COMPRIMIDO 1X/SEMANA','PROSSO 1-0-0','PERIVASC 450MG 1-0-1','ROSUVA 10MG 0-0-1','',hoje.split('-').join('/')].join('\n');
+      const ESC108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-AAS 100MG','','-ARADOIS 25MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ANASTROZOL','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-MIRTAZAPINA 15MG','TOMAR 01 COMPRIMIDO À NOITE','','-VENLAFAXINA 150MG','TOMAR 01 COMPRIMIDO PELA MANHÃ','','USO INALATÓRIO:','','-ANORO','INALAR 1 VEZ AO DIA','','USO ORAL CONTÍNUO:','','TROPHIC SUPLEMENTO 1X/DIA','','-D ORTO','TOMAR 01 COMPRIMIDO UMA VEZ POR MÊS','','-SANY D 7000','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-PROSSO','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-PERIVASC 450MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ROSUVA 10MG','TOMAR 01 COMPRIMIDO À NOITE'].join('\n');
+      const NUM108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','AAS 100MG','ARADOIS 25MG 1-0-1','ANASTROZOL 1-0-0','MIRTAZAPINA 15MG 0-0-1','VENLAFAXINA 150MG 1-0-0','ANORO 1X/DIA','TROPHIC SUPLEMENTO 1X/DIA','D ORTO 1 COMPRIMIDO 1X/MÊS','SANY D 7000 1 COMPRIMIDO 1X/SEMANA','PROSSO 1-0-0','PERIVASC 450MG 1-0-1','ROSUVA 10MG 0-0-1'].join('\n');
       await evalFn(`document.getElementById('blimpar').click()`);
       await evalFn(`ReceituarioUI.setAba('receituarios')`);
       await evalFn(`ReceituarioUI.setTipo('receita')`);
@@ -618,7 +618,7 @@ async function waitPort() {
       swInfo=await esperarSW();
     }
     if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
-    if(swInfo.keys.join()!=='padrao-softclyn-v1') throw new Error('caches esperados só padrao-softclyn-v1: '+swInfo.keys.join());
+    if(swInfo.keys.join()!=='padrao-softclyn-v3') throw new Error('caches esperados só padrao-softclyn-v3: '+swInfo.keys.join());
     if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
     const vazou=await evalFn(`(async function(){
       var keys=await caches.keys();
@@ -740,7 +740,7 @@ async function waitPort() {
     if(nomeP!=='NOME: P. EXEMPLO') throw new Error('nome compartilhado na prescrição: '+nomeP);
     const txtN=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
     if(!/USO ENDOVENOSO:\|-NORIPURUM OU FERROPURUM 1AMP \+ SF0,9% 100ML\|APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS/.test(txtN)) throw new Error('noripurum texto: '+txtN);
-    if(!/CONGONHAL, \d{1,2} DE [A-ZÇ]+ DE \d{4}$/.test(txtN)) throw new Error('linha CONGONHAL com data por extenso: '+txtN);
+    if(/CONGONHAL|\d{1,2} DE [A-ZÇ]+ DE \d{4}|\d{2}\/\d{2}\/\d{4}/.test(txtN)||!/APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS$/.test(txtN)) throw new Error('t124: prescrição sem CONGONHAL e sem data, terminando na posologia: '+txtN);
     if(!(await evalFn(`document.getElementById('page').classList.contains('sem-data')`))) throw new Error('prescrição não deve ter a data dd/mm/aaaa separada');
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('arquivo da prescrição: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
     const espP=await evalFn(`getComputedStyle(document.querySelectorAll('#editor p')[2]).marginBottom`);
@@ -770,7 +770,7 @@ async function waitPort() {
     await evalFn(`window.__ultimoDownload=null;document.getElementById('bdl-sel').click()`); await sleep(300);
     const dlP=await evalFn(`window.__ultimoDownload`);
     if(!/^prescricoes-selecionadas-\d{2}-\d{2}-\d{4}\.docx$/.test(dlP||'')) throw new Error('nome do docx de prescrições selecionadas: '+dlP);
-    console.log('OK prescrições padrão: aba, nome compartilhado, CONGONHAL, arquivo, medicamentos, selecionadas');
+    console.log('OK prescrições padrão: aba, nome compartilhado, sem CONGONHAL/data, arquivo, medicamentos, selecionadas');
 
     // ---- t101/t102: lista à esquerda mostra os marcados na tela principal ----
     {
@@ -844,7 +844,8 @@ async function waitPort() {
     if(!/HD: SOPRO CARDÍACO/.test(await pilhaTxt(0))) throw new Error('t102: sincronizar nome apagou edição');
     // data no rodapé das páginas de exame
     const rod=await evalFn(`[...document.querySelectorAll('#pilha .page .data-pilha')].map(d=>/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(d.textContent.trim())&&d.closest('.page').classList.contains('exame')&&getComputedStyle(d).position==='absolute').join()`);
-    if(rod!=='true,true,true') throw new Error('t102: data no rodapé: '+rod);
+    const rodVis=await evalFn(`[...document.querySelectorAll('#pilha .page .data-pilha')].map(d=>getComputedStyle(d).display!=='none'&&d.textContent.trim()!=='').join()`);
+    if(rodVis.split(',').some(x=>x==='true')) throw new Error('t127: exame não deve mostrar data no rodapé: '+rodVis);
     await evalFn(`window.__printed=0;window.print=function(){window.__printed++;};document.getElementById('bimp-sel').click()`);
     if(await evalFn(`document.querySelectorAll('#impressao .page').length`)!==3) throw new Error('t102: imprimir selecionados 3 páginas');
     const impT=await evalFn(`document.getElementById('impressao').innerText`);
@@ -1160,9 +1161,9 @@ async function waitPort() {
     if(await evalFn(`[...document.querySelectorAll('#tipo option')].map(o=>o.value).join()`)!=='consulta-m,consulta-f,atendimento,risco-cirurgico-f,risco-cirurgico-m') throw new Error('riscos na aba atendimentos');
     await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-f')`);
     const rf=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
-    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||!/_{10,}/.test(rf)||!/CONGONHAL, /.test(rf)) throw new Error('risco F: '+rf);
+    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||!/_{10,}/.test(rf)||/CONGONHAL/.test(rf)||!/_{10,}$/.test(rf)) throw new Error('risco F: '+rf);
     const rfFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>p.textContent==='RISCO CIRÚRGICO');var d=ps.filter(p=>getComputedStyle(p).backgroundColor==='rgb(255, 255, 0)').length;var q=ps.filter(p=>p.classList.contains('qpag')).length;return getComputedStyle(t).textAlign+'|'+d+'|'+q;})()`);
-    if(rfFmt!=='center|2|1') throw new Error('risco F formatação: '+rfFmt);
+    if(rfFmt!=='center|2|0') throw new Error('risco F formatação: '+rfFmt); // t124: sem a quebra de página da linha CONGONHAL/data
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='risco-cirurgico-f-'+hojeR+'.docx') throw new Error('arquivo risco: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
     await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-m')`);
     const rm=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
@@ -1331,6 +1332,55 @@ async function waitPort() {
       // a folha do editor não é alterada pelo Copiar (continua com a fonte da folha, sem copiar estilos)
       const sheetFont=await evalFn(`getComputedStyle(document.getElementById('editor')).fontFamily`);
       console.log('OK t123 sem logo (cabeçalho vazio, sem imagens); Copiar = só text/plain igual ao editor, sem HTML/fonte; HTML simples só com <p>/<br> e mesma versão em texto; alternativa textarea+execCommand; fonte da folha:',sheetFont);
+    }
+
+    // ---- t124/t127: topo sem espaço do cabeçalho, sem CONGONHAL, fonte DejaVu, colagem de qualquer fonte ----
+    {
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      await evalFn(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('labs')`); await sleep(200);
+      const topo=await evalFn(`(function(){var pg=document.getElementById('page').getBoundingClientRect();var e=document.querySelector('#editor p').getBoundingClientRect();var mm=pg.width/210;var h=document.querySelector('#page .hdr');
+        return {topoMm:(e.top-pg.top)/mm, hdr:h?getComputedStyle(h).display:'sem', fonte:getComputedStyle(document.querySelector('#editor p')).fontFamily, tam:getComputedStyle(document.querySelector('#editor p')).fontSize};})()`);
+      if(Math.abs(topo.topoMm-20)>1.5) throw new Error('t124: topo do texto deveria ficar a ~20 mm: '+JSON.stringify(topo));
+      if(topo.hdr!=='none'&&topo.hdr!=='sem') throw new Error('t124: cabeçalho ainda ocupa espaço: '+JSON.stringify(topo));
+      if(!/DejaVu Serif Condensed/.test(topo.fonte)||topo.tam!=='14.6667px') throw new Error('fonte da folha: '+JSON.stringify(topo));
+      // impressão: mesma fonte e mesmo topo
+      await ev('Emulation.setEmulatedMedia',{media:'print'});
+      const imp=await evalFn(`(function(){var pg=document.getElementById('page').getBoundingClientRect();var e=document.querySelector('#editor p').getBoundingClientRect();return {topoMm:(e.top-pg.top)/(pg.width/210),fonte:getComputedStyle(document.querySelector('#editor p')).fontFamily};})()`);
+      await ev('Emulation.setEmulatedMedia',{media:''});
+      if(Math.abs(imp.topoMm-20)>1.5||!/DejaVu Serif Condensed/.test(imp.fonte)) throw new Error('t124 impressão: '+JSON.stringify(imp));
+      // nenhum modelo com CONGONHAL
+      const tipos=await evalFn(`Receituario.TIPOS.map(t=>t.id).join(',')`);
+      for(const tp of tipos.split(',')){
+        const txt=await evalFn(`Receituario.estrutura(${JSON.stringify(tp)}).map(l=>Receituario.semMarcas(l)).join('\\n')`);
+        if(/congonhal|prefeitura/i.test(txt)) throw new Error('t124: '+tp+' ainda tem Congonhal/prefeitura');
+      }
+      // colagens (dados fictícios)
+      async function colar(plain, html, tipo, aba){
+        await evalFn(`ReceituarioUI.setAba(${JSON.stringify(aba)});ReceituarioUI.setTipo(${JSON.stringify(tipo)})`); await sleep(120);
+        await evalFn(`ReceituarioUI.preencher(['NOME: ',''])`); await sleep(80);
+        await evalFn(`(function(){var ps=document.querySelectorAll('#editor p');var alvo=ps[ps.length-1];var r=document.createRange();r.selectNodeContents(alvo);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);
+          var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+          ev.clipboardData.setData('text/plain',${JSON.stringify(plain)});
+          if(${JSON.stringify(html||'')}) ev.clipboardData.setData('text/html',${JSON.stringify(html||'')});
+          document.getElementById('editor').dispatchEvent(ev);})()`);
+        await sleep(250);
+        return evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('\\n')`);
+      }
+      const wordHtml='<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style><!-- p.MsoNormal{mso-style:x} --></style></head><body><!--StartFragment--><p class="MsoNormal"><span style="font-family:Aptos;mso-fareast-font-family:Aptos">hemograma completo</span></p><p class="MsoListParagraph"><span style="font-family:Symbol">·<span style="font:7.0pt">&nbsp;&nbsp;</span></span><span style="font-family:Aptos">ureia, creatinina</span></p><!--EndFragment--></body></html>';
+      let r=await colar('','', 'labs','exames');
+      r=await colar('', wordHtml, 'labs','exames');
+      if(!/(^|\n)HEMOGRAMA COMPLETO\n-UREIA, CREATININA/.test(r)||/(^|\n)-HEMOGRAMA COMPLETO/.test(r)||/mso|Aptos|nao deve/i.test(r)) throw new Error('t127 Word só HTML: '+JSON.stringify(r));
+      r=await colar('• hemograma completo\r\n· ureia\r\no tgo\r\n1. tsh\r\n2) t4 livre','<span style="font-family:Aptos">ignorado</span>','labs','exames');
+      if(!/-HEMOGRAMA COMPLETO\n-UREIA\n-TGO\n1- TSH\n2- T4 LIVRE/.test(r)||/IGNORADO/.test(r)) throw new Error('t127 Word texto/listas: '+JSON.stringify(r));
+      r=await colar('Paciente refere dor torácica aos esforços há três dias, com\nmelhora ao repouso. Nega febre e nega falta de ar aos\nesforços. Hipertensão e hiper-\ntensão em tratamento.','','atendimento','atendimentos');
+      if(!/COM MELHORA AO REPOUSO\. NEGA FEBRE E NEGA FALTA DE AR AOS ESFORÇOS\. HIPERTENSÃO E HIPERTENSÃO EM TRATAMENTO\./.test(r)) throw new Error('t127 PDF: '+JSON.stringify(r));
+      r=await colar('*losartana 50mg*\n_tomar_ 1 cp\n2*3 e 5 * 4\n* item lista\narquivo_nome_x\n~tachado~','','atendimento','atendimentos');
+      if(!/LOSARTANA 50MG\nTOMAR 1 CP\n2\*3 E 5 \* 4\n-ITEM LISTA\nARQUIVO_NOME_X\nTACHADO/.test(r)) throw new Error('t127 WhatsApp: '+JSON.stringify(r));
+      // Copiar padrão continua só text/plain, sem fonte
+      await evalFn(`window.__cap=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();},write:function(){window.__cap.push([['write-html']]);return Promise.resolve();}}});document.getElementById('bcopy').click()`); await sleep(300);
+      const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
+      if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain'||/[<>]|font/i.test(cap[0][0][1])) throw new Error('t127 Copiar padrão: '+JSON.stringify(cap));
+      console.log('OK t124/t127 topo ~20 mm na folha e impressão, fonte', topo.fonte, topo.tam, '; nenhum modelo com Congonhal; colagem Word (HTML mso/só HTML), listas, PDF e WhatsApp; Copiar padrão só text/plain');
     }
 
     client.close();
