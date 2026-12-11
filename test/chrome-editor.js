@@ -618,7 +618,7 @@ async function waitPort() {
       swInfo=await esperarSW();
     }
     if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
-    if(swInfo.keys.join()!=='padrao-softclyn-v3') throw new Error('caches esperados só padrao-softclyn-v3: '+swInfo.keys.join());
+    if(swInfo.keys.join()!=='padrao-softclyn-v5') throw new Error('caches esperados só padrao-softclyn-v5: '+swInfo.keys.join());
     if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
     const vazou=await evalFn(`(async function(){
       var keys=await caches.keys();
@@ -725,7 +725,7 @@ async function waitPort() {
     const hojeR=await evalFn(`Receituario.dataHoje().split('/').join('-')`);
     // ---- Prescrições padrão ----
     await evalFn(`ReceituarioUI.setAba('prescricoes')`);
-    if(await evalFn(`[...document.querySelectorAll('#abas button')].map(b=>b.textContent).join('|')`)!=='Exames|Atendimentos|Receituários|Prescrições padrão') throw new Error('abas');
+    if(await evalFn(`[...document.querySelectorAll('#abas button')].map(b=>b.textContent).join('|')`)!=='Conversão|Exames|Atendimentos|Receituários|Prescrições padrão') throw new Error('abas');
     if(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`)) throw new Error('checklist deveria aparecer nas prescrições');
     if(await evalFn(`[...document.querySelectorAll('#lista-check input')].map(c=>c.value).join()`)!=='vitd-b12-mg,b12-injetavel,noripurum') throw new Error('lista de prescrições');
     await evalFn(`(function(){var p=ReceituarioUI.ler();})()`);
@@ -1161,7 +1161,7 @@ async function waitPort() {
     if(await evalFn(`[...document.querySelectorAll('#tipo option')].map(o=>o.value).join()`)!=='consulta-m,consulta-f,atendimento,risco-cirurgico-f,risco-cirurgico-m') throw new Error('riscos na aba atendimentos');
     await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-f')`);
     const rf=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
-    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||!/_{10,}/.test(rf)||/CONGONHAL/.test(rf)||!/_{10,}$/.test(rf)) throw new Error('risco F: '+rf);
+    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||/_{5,}/.test(rf)||/CONGONHAL/.test(rf)||!/PROFILAXIA PARA ENDOCARDITE$/.test(rf)) throw new Error('risco F: '+rf);
     const rfFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>p.textContent==='RISCO CIRÚRGICO');var d=ps.filter(p=>getComputedStyle(p).backgroundColor==='rgb(255, 255, 0)').length;var q=ps.filter(p=>p.classList.contains('qpag')).length;return getComputedStyle(t).textAlign+'|'+d+'|'+q;})()`);
     if(rfFmt!=='center|2|0') throw new Error('risco F formatação: '+rfFmt); // t124: sem a quebra de página da linha CONGONHAL/data
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='risco-cirurgico-f-'+hojeR+'.docx') throw new Error('arquivo risco: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
@@ -1381,6 +1381,92 @@ async function waitPort() {
       const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
       if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain'||/[<>]|font/i.test(cap[0][0][1])) throw new Error('t127 Copiar padrão: '+JSON.stringify(cap));
       console.log('OK t124/t127 topo ~20 mm na folha e impressão, fonte', topo.fonte, topo.tam, '; nenhum modelo com Congonhal; colagem Word (HTML mso/só HTML), listas, PDF e WhatsApp; Copiar padrão só text/plain');
+    }
+
+    // ---- t129: entrelinha 14,6 pt, margens laterais 20 mm, risco sem assinatura ----
+    {
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      const medir=`(function(){var pg=document.getElementById('page');var r=pg.getBoundingClientRect();var mm=r.width/210;var ps=[...document.querySelectorAll('#editor p')].filter(p=>p.textContent.trim());var p=ps[0];var cs=getComputedStyle(p);
+        var pr=p.getBoundingClientRect();var lh=parseFloat(cs.lineHeight);
+        return {esq:(pr.left-r.left)/mm, dir:(r.right-pr.right)/mm, lh:lh, fs:parseFloat(cs.fontSize), topo:(pr.top-r.top)/mm};})()`;
+      for(const [aba,tipo] of [['exames','labs'],['receituarios','receita'],['atendimentos','risco-cirurgico-f']]){
+        await evalFn(`ReceituarioUI.setAba(${JSON.stringify(aba)});ReceituarioUI.setTipo(${JSON.stringify(tipo)})`); await sleep(200);
+        const m=await evalFn(medir);
+        if(Math.abs(m.esq-20)>1||Math.abs(m.dir-20)>1) throw new Error('t129 margens laterais '+tipo+': '+JSON.stringify(m));
+        if(Math.abs(m.lh-14.6*96/72)>0.3) throw new Error('t129 entrelinha '+tipo+': '+JSON.stringify(m));
+        await ev('Emulation.setEmulatedMedia',{media:'print'});
+        const mp=await evalFn(medir);
+        await ev('Emulation.setEmulatedMedia',{media:''});
+        if(Math.abs(mp.esq-20)>1||Math.abs(mp.dir-20)>1||Math.abs(mp.lh-14.6*96/72)>0.3) throw new Error('t129 impressão '+tipo+': '+JSON.stringify(mp));
+      }
+      // pilha (checklist) também
+      const lp=await evalFn(`(function(){var e=document.querySelector('#pilha .editor-pilha p');return e?getComputedStyle(e).lineHeight:'sem pilha';})()`);
+      // risco sem assinatura
+      await evalFn(`ReceituarioUI.setAba('atendimentos');ReceituarioUI.setTipo('risco-cirurgico-m')`); await sleep(200);
+      const rm=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(/_{5,}/.test(rm)||/CONGONHAL/.test(rm)) throw new Error('t129 risco M ainda tem assinatura: '+rm.slice(-80));
+      // mobile continua sem rolagem horizontal com as margens novas
+      for(const w of [390,360]){
+        await ev('Emulation.setDeviceMetricsOverride',{width:w,height:844,deviceScaleFactor:2,mobile:true}); await sleep(300);
+        const ov=await evalFn(`document.documentElement.scrollWidth+'/'+document.documentElement.clientWidth`);
+        const [a,b]=ov.split('/').map(Number); if(a>b+1) throw new Error('t129 mobile '+w+' com rolagem horizontal: '+ov);
+      }
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      console.log('OK t129 entrelinha 14,6 pt e margens laterais 20 mm (folha e impressão; exames, receita, risco); pilha:',lp,'; risco sem assinatura; mobile 390/360 sem rolagem horizontal');
+    }
+
+    // ---- t130: aba Conversão (tela inicial, folha em branco, colagem normalizada, cópia em texto puro) ----
+    {
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      await ev('Page.navigate',{url:SITE}); await sleep(1500);
+      const ini=await evalFn(`(function(){var abas=[...document.querySelectorAll('#abas button')];return {abas:abas.map(b=>b.textContent).join('|'),sel:abas.filter(b=>b.getAttribute('aria-selected')==='true').map(b=>b.textContent).join(),
+        folha:ReceituarioUI.ler().join('\\n'), nParas:document.querySelectorAll('#editor p').length, chk:getComputedStyle(document.getElementById('checklist')).display, tipo:getComputedStyle(document.getElementById('tipo-wrap')).display,
+        poso:getComputedStyle(document.getElementById('bposo')).display, fonte:getComputedStyle(document.querySelector('#editor p')||document.getElementById('editor')).fontFamily, tam:getComputedStyle(document.querySelector('#editor p')||document.getElementById('editor')).fontSize,
+        lh:getComputedStyle(document.querySelector('#editor p')||document.getElementById('editor')).lineHeight, pilha:document.body.classList.contains('pilha-ativa')};})()`);
+      if(ini.abas!=='Conversão|Exames|Atendimentos|Receituários|Prescrições padrão') throw new Error('t130 ordem das abas: '+ini.abas);
+      if(ini.sel!=='Conversão') throw new Error('t130 tela inicial não é Conversão: '+ini.sel);
+      if(ini.folha.trim()!==''||ini.pilha) throw new Error('t130 folha inicial não está em branco: '+JSON.stringify(ini.folha));
+      if(ini.chk!=='none'||ini.tipo!=='none'||ini.poso!=='none') throw new Error('t130 opções desnecessárias visíveis: '+JSON.stringify(ini));
+      if(!/DejaVu Serif Condensed/.test(ini.fonte)||ini.tam!=='14.6667px'||Math.abs(parseFloat(ini.lh)-14.6*96/72)>0.3) throw new Error('t130 formatação: '+JSON.stringify(ini));
+      const mg=await evalFn(`(function(){var r=document.getElementById('page').getBoundingClientRect();var p=document.querySelector('#editor p').getBoundingClientRect();var mm=r.width/210;return [(p.left-r.left)/mm,(r.right-p.right)/mm];})()`);
+      if(Math.abs(mg[0]-20)>1||Math.abs(mg[1]-20)>1) throw new Error('t130 margens: '+mg);
+      // colagem de qualquer fonte: WhatsApp + PDF + listas
+      await evalFn(`(function(){var p=document.querySelector('#editor p');var r=document.createRange();r.selectNodeContents(p);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);
+        var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+        ev.clipboardData.setData('text/plain',${JSON.stringify('*losartana 50mg*\r\n_tomar_ 1 cp\r\n\r\nPaciente refere dor torácica aos esforços há três dias, com\nmelhora ao repouso e hiper-\ntensão.\r\n\r\n• hemograma\r\n1. ureia')});
+        ev.clipboardData.setData('text/html','<span style="font-family:Aptos;mso-x:1">x</span>');
+        document.getElementById('editor').dispatchEvent(ev);})()`);
+      await sleep(300);
+      const col=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('\\n')`);
+      const esperadoC='LOSARTANA 50MG\nTOMAR 1 CP\n\nPACIENTE REFERE DOR TORÁCICA AOS ESFORÇOS HÁ TRÊS DIAS, COM MELHORA AO REPOUSO E HIPERTENSÃO.\n\n-HEMOGRAMA\n1- UREIA';
+      if(col.trim()!==esperadoC) throw new Error('t130 colagem/normalização na Conversão:\n'+JSON.stringify(col)+'\nesperado:\n'+JSON.stringify(esperadoC));
+      // Copiar padrão = só text/plain
+      await evalFn(`window.__cap=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();},write:function(itens){var o=itens[0].o||itens[0];window.__cap.push(Object.keys(o).map(function(k){return [k,'x'];}));return Promise.resolve();}}});document.getElementById('bcopy').click()`); await sleep(300);
+      const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
+      if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain'||cap[0][0][1].trim()!==esperadoC) throw new Error('t130 Copiar na Conversão: '+JSON.stringify(cap));
+      await evalFn(`(function(){window.__ultimoDownload=null;var orig=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download)window.__ultimoDownload=this.download;return orig.call(this);};})()`);
+      // botões Word e Limpar funcionam
+      // o teste de pasta (anterior) deixa uma pasta escolhida no IndexedDB; nesse caso o Word é salvo direto nela, sem download.
+      const pastaAntes=await evalFn(`document.getElementById('pasta-nome').textContent`);
+      await evalFn(`window.__ultimoDownload=null;document.getElementById('bdocx').click()`); await sleep(900);
+      const dl=await evalFn(`window.__ultimoDownload`), msgW=await evalFn(`document.getElementById('msg').textContent`);
+      const salvoPasta=/^Salvo em .*: conversao-\d{2}-\d{2}-\d{4}( \(\d+\))?\.docx$/.test(msgW);
+      if(!/^conversao-\d{2}-\d{2}-\d{4}\.docx$/.test(dl||'')&&!salvoPasta) throw new Error('t130 Baixar Word na Conversão: download='+dl+' msg='+msgW+' pasta='+pastaAntes);
+      const docxC=await evalFn(`Promise.resolve(ReceituarioUI.docxB64?ReceituarioUI.docxB64():'')`);
+      await evalFn(`document.getElementById('blimpar').click()`); await sleep(200);
+      const dep=await evalFn(`ReceituarioUI.ler().join('\\n').trim()`);
+      if(dep!=='') throw new Error('t130 Limpar na Conversão: '+JSON.stringify(dep));
+      // trocar de aba e voltar mantém; persistência entre abas
+      await evalFn(`ReceituarioUI.setAba('exames')`); await sleep(200);
+      await evalFn(`ReceituarioUI.setAba('conversao')`); await sleep(200);
+      // mobile
+      for(const w of [390,360]){
+        await ev('Emulation.setDeviceMetricsOverride',{width:w,height:844,deviceScaleFactor:2,mobile:true}); await sleep(300);
+        const m=await evalFn(`(function(){var d=document.documentElement;return {sw:d.scrollWidth,cw:d.clientWidth,chk:getComputedStyle(document.getElementById('checklist')).display,abas:[...document.querySelectorAll('#abas button')].map(b=>b.textContent)[0]};})()`);
+        if(m.sw>m.cw+1||m.chk!=='none'||m.abas!=='Conversão') throw new Error('t130 mobile '+w+': '+JSON.stringify(m));
+      }
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      console.log('OK t130 Conversão: aba à esquerda de Exames, tela inicial, folha em branco sem checklist/tipo/posologia, fonte DejaVu 11 pt, entrelinha 14,6 pt, margens 20 mm, colagem normalizada, Copiar só text/plain, Word, Limpar, mobile 390/360');
     }
 
     client.close();

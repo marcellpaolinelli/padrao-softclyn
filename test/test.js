@@ -18,8 +18,8 @@ p=R.montar({tipo:'labs',texto:'Nome: fulano x\nhemograma\n\n\n\ntsh',data:D});ok
 ok(p.filter(l=>l==='').length===3,'vazios (t127: sem a linha em branco antes da data removida)');
 // solicito colado
 p=R.montar({tipo:'labs',texto:'solicito:\nhemograma',data:D});ok(p.filter(l=>/SOLICITO/.test(l)).length===1);
-ok(R.TIPOS.length===19,'14 tipos + Controle de PA + 3 prescrições padrão + 2 riscos cirúrgicos');
-ok(R.ABAS.length===4&&R.ABAS.map(a=>a.id).join()==='exames,atendimentos,receituarios,prescricoes','4 abas, Prescrições padrão por último');
+ok(R.TIPOS.length===20,'14 tipos + Controle de PA + 3 prescrições padrão + 2 riscos cirúrgicos');
+ok(R.ABAS.length===5&&R.ABAS.map(a=>a.id).join()==='conversao,exames,atendimentos,receituarios,prescricoes','4 abas, Prescrições padrão por último');
 ok(R.tiposDaAba('exames').length===10&&R.tiposDaAba('receituarios')[0].id==='receita');
 ok(R.tiposDaAba('exames').map(t=>t.id).join()==='labs,eco,carotidas,mapa,holter,abdome,ergometrico,polissonografia,mmii,controle-de-pa','ordem da aba Exames (Controle de PA por último)');
 ok(R.abaDoTipo('mapa').id==='exames'&&R.abaDoTipo('receita').id==='receituarios'&&R.abaDoTipo('atendimento').id==='atendimentos');
@@ -182,7 +182,7 @@ ok(/caches\.delete/.test(sw),'apaga caches antigos');
 ok(/TIMEOUT\s*=\s*3000/.test(sw),'timeout de 3s');
 ok(/cache:\s*['"]no-store['"]/.test(sw),'fetch ignora cache HTTP');
 ok(!/localStorage/.test(sw)&&!/sessionStorage/.test(sw),'SW sem storage');
-ok(/padrao-softclyn-v3/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+ok(/padrao-softclyn-v5/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
 ok(/index\.html/.test(sw)&&/manifest\.json/.test(sw));
 const tplSw=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
 ok(/serviceWorker\.register\(\s*['"]\.\/sw\.js['"]\s*,\s*\{\s*scope:\s*['"]\.\/['"]\s*\}/.test(tplSw),'registro com escopo relativo');
@@ -470,7 +470,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(dif===2,'risco: F e M diferem só nas duas linhas de concordância');
   ok(lf.includes('ESCORE DE LEE:')&&lf.includes('ESCORE AUB-HAS2:')&&lf.includes('IDADE ≥ 75 ANOS: 1 PONTO')&&lf.includes('HB < 12: 1 PONTO'),'risco: bloco de escores linha a linha');
   ok(f.filter(l=>R.infoLinha(l).dest).length===2,'risco: duas linhas em amarelo como no modelo');
-  ok(lf[lf.length-1]==='______________________','t124: risco termina na linha de assinatura, sem a linha CONGONHAL/data');
+  ok(lf[lf.length-1]==='PROFILAXIA PARA ENDOCARDITE'&&!lf.some(l=>/_{5,}/.test(l))&&!lm.some(l=>/_{5,}/.test(l)),'t129: risco termina em PROFILAXIA PARA ENDOCARDITE, sem linha de assinatura e sem CONGONHAL/data');
   ok(R.infoLinha(f[2]).centro&&R.semMarcas(f[2])==='RISCO CIRÚRGICO','risco: título centralizado');
   ok(R.nomeArquivo(f,'risco-cirurgico-f','09/12/2026')==='risco-cirurgico-f-09-12-2026.docx','risco: arquivo no padrão dos atendimentos');
   ok(!R.temData('risco-cirurgico-f'),'risco: sem data dd/mm/aaaa extra');
@@ -568,14 +568,14 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
 // ---- t124: sem espaço do cabeçalho; sem CONGONHAL/data nas prescrições; sem menções em nenhum modelo ----
 {
   const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
-  ok(/\.page\{[^}]*padding:20mm 14\.98mm 22\.51mm 15\.01mm/.test(tpl),'t124: folha com margem superior de 20 mm');
+  ok(/\.page\{[^}]*padding:20mm 20mm 22\.51mm 20mm/.test(tpl),'t124: folha com margem superior de 20 mm');
   ok(/\.hdr\{display:none\}/.test(tpl)&&!/height:34\.5mm/.test(tpl),'t124: espaço do cabeçalho removido');
   ok(!/padding-top:calc\(6mm \+ 18pt\)/.test(tpl),'t124: sem o recuo de 6 mm + 18 pt acima do texto');
   R.TIPOS.forEach(t=>{
     const e=R.estrutura(t.id).map(l=>R.semMarcas(l)).join('\n');
     const m=R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}).map(l=>R.semMarcas(l)).join('\n');
     ok(!/congonhal|prefeitura/i.test(e+'\n'+m),'t124: modelo '+t.id+' sem Congonhal/prefeitura');
-    const x=R.documentXml(R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}),{tipo:t.id});
+    const x=R.documentXml(R.estrutura(t.id),{tipo:t.id});
     ok(!/congonhal|prefeitura/i.test(x)&&!/headerReference/.test(x),'t124: docx de '+t.id+' sem Congonhal/prefeitura e sem cabeçalho');
     const u=Buffer.from(R.docx(R.montar({tipo:t.id,nome:'p. exemplo',texto:'',data:D}),assets,{tipo:t.id}));
     ok(!u.includes('word/header1.xml')&&!u.includes('word/media'),'t124: pacote docx de '+t.id+' sem header1.xml');
@@ -627,6 +627,41 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(P('DATA\tHORÁRIO\tPA',{manterTabs:true})==='DATA\tHORÁRIO\tPA','t127: Controle de PA mantém tabs');
   // página usa prepararColagem nos dois editores
   ok((tpl.match(/prepararColagem\(/g)||[]).length>=3,'t127: página aplica prepararColagem na colagem (editor e pilha)');
+}
+
+// ---- t129: entrelinha 14,6 pt, margens laterais 20 mm, risco sem linha de assinatura ----
+{
+  const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
+  ok(/#editor p,[^{]*\{[^}]*line-height:14\.6pt/.test(tpl)&&/#pilha \.editor-pilha p\{[^}]*line-height:14\.6pt/.test(tpl),'t129: entrelinha 14,6 pt no editor e na pilha');
+  ok(!/line-height:1;/.test(tpl)&&!/line-height:1\.15/.test(tpl),'t129: sem entrelinha antiga (1 ou 1,15)');
+  ok(/\.page\{[^}]*padding:20mm 20mm 22\.51mm 20mm/.test(tpl),'t129: margens laterais de 20 mm na folha');
+  R.TIPOS.forEach(t=>{
+    const x=R.documentXml(R.estrutura(t.id),{tipo:t.id});
+    ok(/w:right="1134"/.test(x)&&/w:left="1134"/.test(x)&&/w:top="1134"/.test(x),'t129: docx de '+t.id+' com margens de 20 mm');
+    const ps=x.match(/<w:spacing [^>]*\/>/g)||[];
+    ok((ps.length>0||t.id==='conversao')&&ps.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129: docx de '+t.id+' com entrelinha exata de 14,6 pt em todos os parágrafos');
+    if(t.id==='conversao'){const xc=R.documentXml(['LINHA UM','LINHA DOIS'],{tipo:'conversao'});const pc=xc.match(/<w:spacing [^>]*\/>/g)||[];ok(pc.length===2&&pc.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129/t130: docx da Conversão com texto tem entrelinha 14,6 pt');}
+  });
+  ['risco-cirurgico-f','risco-cirurgico-m'].forEach(id=>{
+    const par=R.montar({tipo:id,nome:'p. exemplo',texto:'',data:D});
+    ok(!par.some(l=>/_{5,}/.test(R.semMarcas(l))),'t129: '+id+' sem linha de assinatura');
+    ok(!/_{5,}/.test(R.textoPuro(par,{tipo:id}))&&!/_{5,}/.test(R.htmlSimples(par,{tipo:id})),'t129: '+id+' copiado sem linha de assinatura');
+    ok(!/_{5,}/.test(R.documentXml(par,{tipo:id})),'t129: '+id+' docx sem linha de assinatura');
+  });
+}
+
+// ---- t130: aba Conversão ----
+{
+  ok(R.ABAS[0].id==='conversao'&&R.ABAS[0].nome==='Conversão'&&R.ABAS[1].id==='exames','t130: aba Conversão imediatamente à esquerda de Exames');
+  ok(R.estrutura('conversao').length===0,'t130: folha da Conversão começa totalmente em branco');
+  ok(R.montar({tipo:'conversao',nome:'p. exemplo',texto:'',data:D}).length===0,'t130: Conversão sem NOME, modelo ou data');
+  ok(!R.temData('conversao'),'t130: Conversão sem data');
+  const tpl=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
+  ok(/var abaAtual='conversao'/.test(tpl),'t130: Conversão é a tela inicial');
+  const par=['texto colado de outra fonte','segunda linha'];
+  const tp=R.textoPuro(par,{tipo:'conversao'});
+  ok(tp==='TEXTO COLADO DE OUTRA FONTE\nSEGUNDA LINHA','t130: cópia da Conversão em texto puro: '+JSON.stringify(tp));
+  ok(R.nomeArquivo(par,'conversao',D)==='conversao-'+D.replace(/\//g,'-')+'.docx','t130: nome do arquivo da Conversão');
 }
 
 console.log(n+' testes OK');

@@ -36,10 +36,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 .bar button.sec:hover{background:#ffffff22}
 .bar #msg{font-size:12px;min-width:8em}
 .stage{display:flex;justify-content:center;padding:24px 16px 48px}
-.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 14.98mm 22.51mm 15.01mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
+.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 20mm 22.51mm 20mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
 .hdr{display:none} /* t124: sem o espaço do cabeçalho onde ficava o logo; margem superior de 20 mm na .page */
 #editor,.editor-imp{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
-#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
+#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:14.6pt;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
 #editor p.bloco,.editor-imp p.bloco{margin:0 0 8pt}
 #editor .subw,.editor-imp .subw{text-decoration:underline}
@@ -48,10 +48,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 #editor p.dest,.editor-imp p.dest{background:#ff0}
 #editor p.tabs,.editor-imp p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
 #editor p.qpag,.editor-imp p.qpag{break-before:page;page-break-before:always}
-#editor p.risco,.editor-imp p.risco{line-height:1.15;margin-bottom:5pt}
+#editor p.risco,.editor-imp p.risco{line-height:14.6pt;margin-bottom:5pt}
 #data{margin:72pt 0 0;user-select:none;-webkit-user-select:none}
 .page.exame{height:297mm;min-height:297mm}
-.page.exame #data,.page.exame .data-imp{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+.page.exame #data,.page.exame .data-imp{position:absolute;left:20mm;right:20mm;bottom:22.51mm;margin:0}
 .page.exame #editor,.page.exame .editor-imp{padding-bottom:20pt}
 .page.sem-data #data{display:none}
 @media(max-width:900px){.bar .acoes{margin-left:0}.bar select{min-width:160px;flex:1}.abas{width:100%;order:2}}
@@ -99,16 +99,16 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 body.pilha-ativa #pilha{display:flex}
 body.pilha-ativa #page{display:none}
 #pilha .editor-pilha{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
-#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
+#pilha .editor-pilha p{margin:0;line-height:14.6pt;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #pilha .editor-pilha p.bloco{margin:0 0 8pt}
 #pilha .editor-pilha p.centro{text-align:center}
 #pilha .editor-pilha .subw{text-decoration:underline}
 #pilha .editor-pilha p.dest{background:#ff0}
 #pilha .editor-pilha p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
-#pilha .editor-pilha p.risco{line-height:1.15;margin-bottom:5pt}
+#pilha .editor-pilha p.risco{line-height:14.6pt;margin-bottom:5pt}
 #pilha .editor-pilha .lpa{text-transform:none}
 #pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt}
-#pilha .page.exame .data-pilha{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+#pilha .page.exame .data-pilha{position:absolute;left:20mm;right:20mm;bottom:22.51mm;margin:0}
 #pilha .page.sem-data .data-pilha{display:none}
 #pilha .page.exame .editor-pilha{padding-bottom:20pt}
 .pasta{display:flex;align-items:center;gap:6px;font-size:12px}
@@ -2677,7 +2677,7 @@ body.pilha-ativa #page{display:none}
       FMT_RISCO + ''
     ];
     p = p.concat(escores);
-    p.push('______________________');
+    // t129: linha de assinatura "______" retirada
     // t124: linha "CONGONHAL, data" removida (a linha de assinatura "______" fica)
     return p;
   }
@@ -2686,6 +2686,7 @@ body.pilha-ativa #page{display:none}
     { id: 'risco-cirurgico-m', nome: 'Risco cirúrgico (masculino)', cab: '', fixo: '', hd: false, hdPadrao: '', dataNoCorpo: true, corpo: corpoRisco(false) }
   ];
   var TIPOS = [
+    { id: 'conversao', nome: 'Conversão', cab: '', fixo: '', hd: false, hdPadrao: '', semNome: true, semData: true, corpo: [] },
     { id: 'receita', nome: 'Receita (uso contínuo)', cab: 'USO ORAL CONTÍNUO:', fixo: '', hd: false, hdPadrao: '' },
     { id: 'polissonografia', nome: 'Polissonografia', cab: 'SOLICITO:', fixo: 'POLISSONOGRAFIA', hd: true, hdPadrao: 'SAOS' },
     { id: 'mapa', nome: 'MAPA', cab: 'SOLICITO:', fixo: 'MAPA', hd: true, hdPadrao: 'HAS' },
@@ -2737,6 +2738,8 @@ body.pilha-ativa #page{display:none}
 
   // Novos modelos: acrescente o tipo em TIPOS e o id na aba desejada.
   var ABAS = [
+    // t130: aba Conversão — folha em branco, tela inicial
+    { id: 'conversao', nome: 'Conversão', tipos: ['conversao'] },
     { id: 'exames', nome: 'Exames', tipos: ['labs','eco','carotidas','mapa','holter','abdome','ergometrico','polissonografia','mmii','controle-de-pa'] },
     { id: 'atendimentos', nome: 'Atendimentos', tipos: ['consulta-m','consulta-f','atendimento'] },
     { id: 'receituarios', nome: 'Receituários', tipos: ['receita'] },
@@ -3058,13 +3061,13 @@ body.pilha-ativa #page{display:none}
     if (f.sub) extra += 'text-decoration:underline;';
     if (f.dest) extra += 'background:#ff0;';
     if (l.indexOf('\t') >= 0) extra += 'white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt;';
-    if (f.risco) extra += 'line-height:1.15;';
+    
     if (f.risco && !sp[i]) m = m === '0' ? '0 0 5pt 0' : m;
     var conteudo;
     if (l === '') conteudo = '&nbsp;';
     else if (f.sub) conteudo = up(l).split('\t').map(function (t) { return t === '' ? '' : '<u>' + htmlComLPa(t) + '</u>'; }).join('\t');
     else conteudo = htmlComLPa(up(l));
-    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
+    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:14.6pt;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
   }
   function htmlRico(par, opts) {
     par = parDoTipo(par, opts);
@@ -3123,7 +3126,7 @@ body.pilha-ativa #page{display:none}
       if (f.dataR) antes += ESPACO_ANTES_DATA;
       var jc = f.centro ? '<w:jc w:val="center"/>' : '';
       var pbq = f.quebra ? '<w:pageBreakBefore/>' : '';
-      var ln = f.linha ? ' w:line="' + f.linha + '" w:lineRule="auto"' : '';
+      var ln = ' w:line="292" w:lineRule="exact"'; // t129: entrelinha 14,6 pt (igual ao PDF do Softclyn), inclusive no risco
       var depois = f.risco ? 100 : sp[i];
       var ppr = '<w:pPr><w:pStyle w:val="RECEITA"/>' + pbq + '<w:spacing w:before="' + antes + '" w:after="' + depois + '"' + ln + '/>' + jc + '</w:pPr>';
       return '<w:p>' + ppr + (l === '' ? '' : runsFmt(l, f)) + '</w:p>';
@@ -3132,7 +3135,7 @@ body.pilha-ativa #page{display:none}
   function sectXml(rodape, rodapeTodas) {
     if (!rodape) {
       return '<w:pgSz w:w="11906" w:h="16838"/>' +
-        '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1276" w:left="1134" w:header="283" w:footer="0" w:gutter="0"/>' +
         '<w:cols w:space="720"/><w:docGrid w:linePitch="360"/>';
     }
     var f = rodapeTodas
@@ -3140,7 +3143,7 @@ body.pilha-ativa #page{display:none}
       : '<w:footerReference w:type="first" r:id="rId7"/><w:titlePg/>';
     return '' + f +
       '<w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
+      '<w:pgMar w:top="1134" w:right="1134" w:bottom="1276" w:left="1134" w:header="283" w:footer="1276" w:gutter="0"/>' +
       '<w:cols w:space="720"/>' + (rodapeTodas ? '' : '') + '<w:docGrid w:linePitch="360"/>';
   }
   function envolverDoc(b, sect) {
@@ -3247,7 +3250,7 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
 (function(){
   var R=Receituario,$=function(i){return document.getElementById(i)},ed=$('editor'),travado=false;
 
-  var abaAtual='exames', tipoAtual=null, folhas={}, nomeSessao='', memoriaPosologia={};
+  var abaAtual='conversao', tipoAtual=null, folhas={}, nomeSessao='', memoriaPosologia={};
   var tipoPorAba={}; R.ABAS.forEach(function(a){tipoPorAba[a.id]=a.tipos[0];});
 
   R.ABAS.forEach(function(a){
@@ -3424,7 +3427,9 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
   function preencher(par){
     travado=true;
     ed.innerHTML='';
-    (par||[]).forEach(function(l){
+    par=(par||[]).slice();
+    if(!par.length) par=['']; // t130: folha em branco (Conversão) precisa de um parágrafo vazio para digitar/colar
+    par.forEach(function(l){
       ed.appendChild(criarParagrafo(l));
     });
     aplicarLPa();

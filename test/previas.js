@@ -24,6 +24,7 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',d=>b+=d)
   const rec=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS O ALMOÇO E 01 APÓS O JANTAR'];
   for(const [w,h,mob,suf] of [[1400,1000,false,'desktop'],[390,844,true,'mobile']]){
     await D(w,h,mob);
+    await ex(`ReceituarioUI.setAba('conversao')`);await sleep(300);await shot(`conversao-${suf}.png`);
     await ex(`ReceituarioUI.setAba('receituarios');ReceituarioUI.setTipo('receita');ReceituarioUI.preencher(${JSON.stringify(rec)})`);await sleep(500);await shot(`receituario-${suf}.png`);
     await ex(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('mapa')`);await sleep(300);
     await ex(`(function(){var p=document.querySelector('#editor p');if(p)p.textContent='NOME: P. EXEMPLO';})()`);await sleep(300);await shot(`exames-${suf}.png`);

@@ -42,3 +42,9 @@ Repositório (vazio, sem Pages): `marcellpaolinelli/padrao-softclyn` → URL fut
   - PDF: hifenização de fim de linha desfeita (`hiper-` + `tensão`); linhas quebradas no meio da frase são juntadas só se a linha tiver 45+ caracteres e a seguinte começar com minúscula (linhas curtas de medicamento/posologia ficam separadas);
   - listas: `• · ▪ - – — *` e `o` (marcador do Word) viram `-ITEM`; `1.` / `1)` viram `1- `.
 - Copiar padrão continua só `text/plain`.
+
+## Atualização t129–t130
+- Entrelinha 14,6 pt (folha, impressão e Word, `w:line="292" w:lineRule="exact"`), inclusive no risco cirúrgico.
+- Margens laterais de 20 mm (folha, impressão e Word).
+- Risco cirúrgico sem a linha de assinatura "______".
+- Nova aba **Conversão**, à esquerda de Exames e tela inicial: folha em branco (sem NOME, modelo, checklist ou seletor de tipo), mesma formatação e normalização de colagem; Copiar, Limpar, Word e Imprimir funcionam. Cache `padrao-softclyn-v5`.

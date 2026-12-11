@@ -133,7 +133,7 @@
       FMT_RISCO + ''
     ];
     p = p.concat(escores);
-    p.push('______________________');
+    // t129: linha de assinatura "______" retirada
     // t124: linha "CONGONHAL, data" removida (a linha de assinatura "______" fica)
     return p;
   }
@@ -142,6 +142,7 @@
     { id: 'risco-cirurgico-m', nome: 'Risco cirúrgico (masculino)', cab: '', fixo: '', hd: false, hdPadrao: '', dataNoCorpo: true, corpo: corpoRisco(false) }
   ];
   var TIPOS = [
+    { id: 'conversao', nome: 'Conversão', cab: '', fixo: '', hd: false, hdPadrao: '', semNome: true, semData: true, corpo: [] },
     { id: 'receita', nome: 'Receita (uso contínuo)', cab: 'USO ORAL CONTÍNUO:', fixo: '', hd: false, hdPadrao: '' },
     { id: 'polissonografia', nome: 'Polissonografia', cab: 'SOLICITO:', fixo: 'POLISSONOGRAFIA', hd: true, hdPadrao: 'SAOS' },
     { id: 'mapa', nome: 'MAPA', cab: 'SOLICITO:', fixo: 'MAPA', hd: true, hdPadrao: 'HAS' },
@@ -193,6 +194,8 @@
 
   // Novos modelos: acrescente o tipo em TIPOS e o id na aba desejada.
   var ABAS = [
+    // t130: aba Conversão — folha em branco, tela inicial
+    { id: 'conversao', nome: 'Conversão', tipos: ['conversao'] },
     { id: 'exames', nome: 'Exames', tipos: ['labs','eco','carotidas','mapa','holter','abdome','ergometrico','polissonografia','mmii','controle-de-pa'] },
     { id: 'atendimentos', nome: 'Atendimentos', tipos: ['consulta-m','consulta-f','atendimento'] },
     { id: 'receituarios', nome: 'Receituários', tipos: ['receita'] },
@@ -514,13 +517,13 @@
     if (f.sub) extra += 'text-decoration:underline;';
     if (f.dest) extra += 'background:#ff0;';
     if (l.indexOf('\t') >= 0) extra += 'white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt;';
-    if (f.risco) extra += 'line-height:1.15;';
+    
     if (f.risco && !sp[i]) m = m === '0' ? '0 0 5pt 0' : m;
     var conteudo;
     if (l === '') conteudo = '&nbsp;';
     else if (f.sub) conteudo = up(l).split('\t').map(function (t) { return t === '' ? '' : '<u>' + htmlComLPa(t) + '</u>'; }).join('\t');
     else conteudo = htmlComLPa(up(l));
-    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:normal;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
+    return '<p style="margin:' + m + ';font-family:\'DejaVu Serif Condensed\',\'DejaVu Serif\',serif;font-size:11pt;line-height:14.6pt;text-align:left;text-transform:uppercase;' + extra + '">' + conteudo + '</p>';
   }
   function htmlRico(par, opts) {
     par = parDoTipo(par, opts);
@@ -579,7 +582,7 @@
       if (f.dataR) antes += ESPACO_ANTES_DATA;
       var jc = f.centro ? '<w:jc w:val="center"/>' : '';
       var pbq = f.quebra ? '<w:pageBreakBefore/>' : '';
-      var ln = f.linha ? ' w:line="' + f.linha + '" w:lineRule="auto"' : '';
+      var ln = ' w:line="292" w:lineRule="exact"'; // t129: entrelinha 14,6 pt (igual ao PDF do Softclyn), inclusive no risco
       var depois = f.risco ? 100 : sp[i];
       var ppr = '<w:pPr><w:pStyle w:val="RECEITA"/>' + pbq + '<w:spacing w:before="' + antes + '" w:after="' + depois + '"' + ln + '/>' + jc + '</w:pPr>';
       return '<w:p>' + ppr + (l === '' ? '' : runsFmt(l, f)) + '</w:p>';
@@ -588,7 +591,7 @@
   function sectXml(rodape, rodapeTodas) {
     if (!rodape) {
       return '<w:pgSz w:w="11906" w:h="16838"/>' +
-        '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="0" w:gutter="0"/>' +
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1276" w:left="1134" w:header="283" w:footer="0" w:gutter="0"/>' +
         '<w:cols w:space="720"/><w:docGrid w:linePitch="360"/>';
     }
     var f = rodapeTodas
@@ -596,7 +599,7 @@
       : '<w:footerReference w:type="first" r:id="rId7"/><w:titlePg/>';
     return '' + f +
       '<w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="1134" w:right="849" w:bottom="1276" w:left="851" w:header="283" w:footer="1276" w:gutter="0"/>' +
+      '<w:pgMar w:top="1134" w:right="1134" w:bottom="1276" w:left="1134" w:header="283" w:footer="1276" w:gutter="0"/>' +
       '<w:cols w:space="720"/>' + (rodapeTodas ? '' : '') + '<w:docGrid w:linePitch="360"/>';
   }
   function envolverDoc(b, sect) {

@@ -36,10 +36,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 .bar button.sec:hover{background:#ffffff22}
 .bar #msg{font-size:12px;min-width:8em}
 .stage{display:flex;justify-content:center;padding:24px 16px 48px}
-.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 14.98mm 22.51mm 15.01mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
+.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:20mm 20mm 22.51mm 20mm;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;color:#000;text-align:left}
 .hdr{display:none} /* t124: sem o espaço do cabeçalho onde ficava o logo; margem superior de 20 mm na .page */
 #editor,.editor-imp{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
-#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
+#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:14.6pt;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
 #editor p.bloco,.editor-imp p.bloco{margin:0 0 8pt}
 #editor .subw,.editor-imp .subw{text-decoration:underline}
@@ -48,10 +48,10 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 #editor p.dest,.editor-imp p.dest{background:#ff0}
 #editor p.tabs,.editor-imp p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
 #editor p.qpag,.editor-imp p.qpag{break-before:page;page-break-before:always}
-#editor p.risco,.editor-imp p.risco{line-height:1.15;margin-bottom:5pt}
+#editor p.risco,.editor-imp p.risco{line-height:14.6pt;margin-bottom:5pt}
 #data{margin:72pt 0 0;user-select:none;-webkit-user-select:none}
 .page.exame{height:297mm;min-height:297mm}
-.page.exame #data,.page.exame .data-imp{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+.page.exame #data,.page.exame .data-imp{position:absolute;left:20mm;right:20mm;bottom:22.51mm;margin:0}
 .page.exame #editor,.page.exame .editor-imp{padding-bottom:20pt}
 .page.sem-data #data{display:none}
 @media(max-width:900px){.bar .acoes{margin-left:0}.bar select{min-width:160px;flex:1}.abas{width:100%;order:2}}
@@ -99,16 +99,16 @@ html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans
 body.pilha-ativa #pilha{display:flex}
 body.pilha-ativa #page{display:none}
 #pilha .editor-pilha{outline:none;padding-top:0;min-height:48mm;caret-color:#1c2421}
-#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
+#pilha .editor-pilha p{margin:0;line-height:14.6pt;text-transform:uppercase;min-height:1em;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt;text-align:left}
 #pilha .editor-pilha p.bloco{margin:0 0 8pt}
 #pilha .editor-pilha p.centro{text-align:center}
 #pilha .editor-pilha .subw{text-decoration:underline}
 #pilha .editor-pilha p.dest{background:#ff0}
 #pilha .editor-pilha p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
-#pilha .editor-pilha p.risco{line-height:1.15;margin-bottom:5pt}
+#pilha .editor-pilha p.risco{line-height:14.6pt;margin-bottom:5pt}
 #pilha .editor-pilha .lpa{text-transform:none}
 #pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:'DejaVu Serif Condensed','DejaVu Serif',serif;font-size:11pt}
-#pilha .page.exame .data-pilha{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+#pilha .page.exame .data-pilha{position:absolute;left:20mm;right:20mm;bottom:22.51mm;margin:0}
 #pilha .page.sem-data .data-pilha{display:none}
 #pilha .page.exame .editor-pilha{padding-bottom:20pt}
 .pasta{display:flex;align-items:center;gap:6px;font-size:12px}
@@ -197,7 +197,7 @@ var ASSETS=@@ASSETS@@;
 (function(){
   var R=Receituario,$=function(i){return document.getElementById(i)},ed=$('editor'),travado=false;
 
-  var abaAtual='exames', tipoAtual=null, folhas={}, nomeSessao='', memoriaPosologia={};
+  var abaAtual='conversao', tipoAtual=null, folhas={}, nomeSessao='', memoriaPosologia={};
   var tipoPorAba={}; R.ABAS.forEach(function(a){tipoPorAba[a.id]=a.tipos[0];});
 
   R.ABAS.forEach(function(a){
@@ -374,7 +374,9 @@ var ASSETS=@@ASSETS@@;
   function preencher(par){
     travado=true;
     ed.innerHTML='';
-    (par||[]).forEach(function(l){
+    par=(par||[]).slice();
+    if(!par.length) par=['']; // t130: folha em branco (Conversão) precisa de um parágrafo vazio para digitar/colar
+    par.forEach(function(l){
       ed.appendChild(criarParagrafo(l));
     });
     aplicarLPa();
