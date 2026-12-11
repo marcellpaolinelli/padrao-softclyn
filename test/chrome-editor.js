@@ -142,10 +142,11 @@ async function waitPort() {
     await evalFn(`(function(){ReceituarioUI.focarNome(); document.execCommand('insertText', false, 'paciente exemplo');})()`);
     await sleep(150);
     let ler = await evalFn(`ReceituarioUI.ler().join('\\n')`);
-    if (!/^NOME:\s*PACIENTE EXEMPLO$/m.test(ler)) throw new Error('digitação não virou maiúsculas: ' + ler);
+    if (!/^PACIENTE EXEMPLO$/m.test(ler) || /NOME:/.test(ler)) throw new Error('digitação não virou maiúsculas (t132: sem NOME): ' + ler);
     console.log('OK digitação -> maiúsculas');
 
-    // 3) colagem de saída do transcritor (texto puro, após o cabeçalho)
+    // 3) colagem de saída do transcritor (texto puro) — t132: receita começa em branco
+    await evalFn(`ReceituarioUI.preencher([''])`);
     await evalFn(`(function(){
       var ps=document.querySelectorAll('#editor p');
       var alvo=ps[3]||ps[ps.length-1];
@@ -161,7 +162,7 @@ async function waitPort() {
     ler = await evalFn(`ReceituarioUI.ler().join('\\n')`);
     if (/nao deve entrar/i.test(ler)) throw new Error('colagem trouxe HTML: ' + ler);
     if (!ler.includes('-LOSARTANA 50MG') || !ler.includes('TOMAR 01 COMPRIMIDO DE 12/12H')) throw new Error('colagem não aplicou maiúsculas: ' + ler);
-    if (!ler.includes('USO ORAL CONTÍNUO:')) throw new Error('estrutura perdida: ' + ler);
+    if (/USO ORAL|NOME:/.test(ler) || !/^-LOSARTANA 50MG/.test(ler)) throw new Error('t132: receita deveria começar no primeiro item, sem NOME nem USO ORAL: ' + ler);
     console.log('OK colagem texto puro em maiúsculas');
     console.log('--- folha ---\n' + ler + '\n---');
 
@@ -211,7 +212,7 @@ async function waitPort() {
     await evalFn(`ReceituarioUI.setTipo('labs')`);
     await evalFn(`(function(){
       var p=document.querySelector('#editor p');
-      if(p) p.textContent='NOME: PACIENTE EXEMPLO';
+      if(p) p.textContent='HEMOGRAMA COMPLETO';
     })()`);
     const ordemSel=await evalFn(`[].map.call(document.getElementById('tipo').options,function(o){return o.value;}).join(',')`);
     if(ordemSel!=='labs,eco,carotidas,mapa,holter,abdome,ergometrico,polissonografia,mmii,controle-de-pa') throw new Error('dropdown fora da ordem definitiva: '+ordemSel);
@@ -227,7 +228,7 @@ async function waitPort() {
     await shot('interface-atendimentos.png');
         await evalFn(`ReceituarioUI.setTipo('atendimento')`);
     const livre=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(!/^NOME:\s*PACIENTE EXEMPLO\s*$/m.test(livre)||/HISTÓRIA ATUAL/.test(livre)||/SOLICITO/.test(livre)||/\d{2}\/\d{2}\/\d{4}/.test(livre)) throw new Error('texto livre deveria trazer o nome da sessão e nada mais: '+livre);
+    if(livre.trim()!==''||/NOME:|HISTÓRIA ATUAL|SOLICITO|\d{2}\/\d{2}\/\d{4}/.test(livre)) throw new Error('t132: texto livre deveria começar em branco, sem NOME: '+JSON.stringify(livre));
 
     await evalFn(`ReceituarioUI.setTipo('consulta-f')`);
     const fem=await evalFn(`ReceituarioUI.ler().join('\\n')`);
@@ -289,10 +290,10 @@ async function waitPort() {
     await evalFn(`ReceituarioUI.setTipo('receita')`);
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(recLimpa)})`);
     let gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
-    if(gerado!=='PACIENTE EXEMPLO.docx') throw new Error('API receita com nome: '+gerado);
+    if(gerado!=='receita-'+hoje+'.docx') throw new Error('t132: API receita sem linha NOME usa o padrão: '+gerado);
     await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
     let baixado=await evalFn(`window.__ultimoDownload`);
-    if(baixado!=='PACIENTE EXEMPLO.docx') throw new Error('download receita com nome: '+baixado);
+    if(baixado!=='receita-'+hoje+'.docx') throw new Error('t132: download receita sem linha NOME usa o padrão: '+baixado);
     await evalFn(`ReceituarioUI.setTipo('receita')`);
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','USO ORAL CONTÍNUO:'])})`);
     gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
@@ -302,7 +303,7 @@ async function waitPort() {
     if(baixado!=='receita-'+hoje+'.docx') throw new Error('download receita vazia: '+baixado);
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: Paciente / Exemplo:*?"<>|','','USO ORAL CONTÍNUO:'])})`);
     gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
-    if(gerado!=='PACIENTE EXEMPLO.docx') throw new Error('API caracteres inválidos: '+gerado);
+    if(gerado!=='receita-'+hoje+'.docx') throw new Error('t132: API receita com NOME colado (retirado) usa o padrão: '+gerado);
     await evalFn(`ReceituarioUI.setTipo('mapa')`);
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: PACIENTE EXEMPLO','','SOLICITO:','MAPA','','HD: HAS'])})`);
     gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
@@ -325,24 +326,26 @@ async function waitPort() {
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','SOLICITO:','HEMOGRAMA COMPLETO'])})`);
     if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('sessão deveria ter sido limpa');
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: PACIENTE EXEMPLO','','SOLICITO:','HEMOGRAMA COMPLETO'])})`);
-    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='PACIENTE EXEMPLO') throw new Error('sessão não pegou o nome do exame');
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('t132: NOME retirado, sessão sem nome');
+    let nomeLer0=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(nomeLer0!=='HEMOGRAMA COMPLETO') throw new Error('t132: labs preenchido com NOME/SOLICITO deveria ficar só com o exame: '+JSON.stringify(nomeLer0));
     await evalFn(`ReceituarioUI.setTipo('receita')`);
     let nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(!/^NOME:\s*PACIENTE EXEMPLO$/m.test(nomeLer)) throw new Error('nome do exame não foi para a receita: '+nomeLer);
-    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='PACIENTE EXEMPLO.docx') throw new Error('docx da receita deveria usar o nome compartilhado');
+    if(/NOME:|PACIENTE EXEMPLO|USO ORAL/.test(nomeLer)) throw new Error('t132: receita não deve ganhar NOME nem USO ORAL: '+nomeLer);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='receita-'+hoje+'.docx') throw new Error('t132: docx da receita usa o nome padrão');
     await evalFn(`ReceituarioUI.setTipo('mapa')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(!/^NOME:\s*PACIENTE EXEMPLO$/m.test(nomeLer)||!nomeLer.includes('MAPA')) throw new Error('nome do exame não foi para outro exame: '+nomeLer);
+    if(/NOME:|PACIENTE EXEMPLO|SOLICITO/.test(nomeLer)||!nomeLer.includes('MAPA')) throw new Error('t132: outro exame sem NOME/SOLICITO: '+nomeLer);
     await evalFn(`ReceituarioUI.setTipo('consulta-m')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
     if(/NOME:/.test(nomeLer)) throw new Error('consulta-m não deveria ganhar NOME: '+nomeLer);
 
     await evalFn(`ReceituarioUI.setTipo('receita')`);
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:'])})`);
-    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='P. EXEMPLO') throw new Error('sessão não atualizou pela receita');
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('t132: sessão continua sem nome');
     await evalFn(`ReceituarioUI.setTipo('labs')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(!/^NOME:\s*P\. EXEMPLO$/m.test(nomeLer)) throw new Error('nome da receita não foi para o exame: '+nomeLer);
+    if(/NOME:|P\. EXEMPLO|SOLICITO/.test(nomeLer)||!/^HEMOGRAMA COMPLETO/.test(nomeLer)) throw new Error('t132: exame sem NOME e começando no primeiro item: '+nomeLer);
 
     // prévias com dados fictícios
     await evalFn(`ReceituarioUI.setTipo('labs')`);
@@ -361,14 +364,14 @@ async function waitPort() {
     await evalFn(`ReceituarioUI.setAba('exames')`);
     await evalFn(`ReceituarioUI.setTipo('labs')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(!/^NOME:\s*P\. EXEMPLO$/m.test(nomeLer)) throw new Error('labs deveria ter o nome antes do Limpar: '+nomeLer);
+    if(/NOME:|P\. EXEMPLO/.test(nomeLer)||!/^HEMOGRAMA COMPLETO/.test(nomeLer)) throw new Error('t132: labs antes do Limpar sem NOME e começando no primeiro exame: '+nomeLer);
     await evalFn(`document.getElementById('blimpar').click()`);
     if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('Limpar deveria zerar o nome da sessão');
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
     if(/^NOME:[ \t]*\S/m.test(nomeLer)||!nomeLer.includes('HEMOGRAMA COMPLETO')) throw new Error('Limpar deveria deixar labs no modelo vazio: '+nomeLer);
     await evalFn(`ReceituarioUI.setAba('receituarios')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    if(/^NOME:[ \t]*\S/m.test(nomeLer)||nomeLer.includes('LOSARTANA')) throw new Error('após Limpar a receita não deveria vir preenchida: '+nomeLer);
+    if(/^NOME:[ \t]*\S/m.test(nomeLer)||nomeLer.includes('LOSARTANA')||nomeLer.trim()!=='') throw new Error('após Limpar a receita não deveria vir preenchida (t132: em branco): '+nomeLer);
     await evalFn(`ReceituarioUI.setTipo('mapa')`);
     nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
     if(/^NOME:[ \t]*\S/m.test(nomeLer)||!nomeLer.includes('MAPA')) throw new Error('após Limpar outro exame não deveria ter nome: '+nomeLer);
@@ -402,7 +405,7 @@ async function waitPort() {
     await shot('numerica-antes.png');
     await evalFn(`document.getElementById('bposo').click()`);
     let numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const esperado=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-FUROSEMIDA 40MG','TOMAR 01 COMPRIMIDO PELA MANHÃ E 01 COMPRIMIDO ÀS 16H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS CAFÉ DA MANHÃ E 01 COMPRIMIDO APÓS JANTAR','','USO SUBCUTÂNEO CONTÍNUO:','','-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'].join('\n');
+    const esperado=['-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-FUROSEMIDA 40MG','TOMAR 01 COMPRIMIDO PELA MANHÃ E 01 COMPRIMIDO ÀS 16H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS CAFÉ DA MANHÃ E 01 COMPRIMIDO APÓS JANTAR','','USO SUBCUTÂNEO CONTÍNUO:','','-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'].join('\n'); // t132: sem NOME nem USO ORAL CONTÍNUO
     if(numLer!==esperado) throw new Error('formatação numérica inesperada:\n'+numLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('após a escrita o botão deveria virar Posologia numérica: '+await evalFn(`ReceituarioUI.rotuloPosologia()`));
     if(await evalFn(`ReceituarioUI.estadoPosologia()`)!=='escrita') throw new Error('estado deveria ser escrita');
@@ -410,7 +413,7 @@ async function waitPort() {
     if(!clsEsp) throw new Error('receita deveria manter 8 pt após cada linha');
     const dataTop=await evalFn(`getComputedStyle(document.getElementById('data')).marginTop`);
     if(await evalFn(`getComputedStyle(document.getElementById('data')).display`)!=='none') throw new Error('t127: a data não deve aparecer na receita');
-    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo da receita deveria ser o nome do paciente');
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='receita-'+hoje+'.docx') throw new Error('t132: sem linha NOME, o arquivo da receita usa o nome padrão');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('numerica-depois.png');
     await shot('documentos-alternar-escrita.png');
@@ -419,7 +422,7 @@ async function waitPort() {
     // volta para a forma numérica e de novo para a mesma escrita
     await evalFn(`document.getElementById('bposo').click()`);
     numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const esperadoNum=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','LOSARTANA 50MG 1-0-1','FUROSEMIDA 40MG 1-1-0','METFORMINA 850MG 1-0-1','INSULINA NPH 20-0-10'].join('\n');
+    const esperadoNum=['LOSARTANA 50MG 1-0-1','FUROSEMIDA 40MG 1-1-0','METFORMINA 850MG 1-0-1','INSULINA NPH 20-0-10'].join('\n');
     if(numLer!==esperadoNum) throw new Error('volta para a numérica inesperada:\n'+numLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('após a volta o botão deveria ser Posologia escrita');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
@@ -428,7 +431,7 @@ async function waitPort() {
     if(await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`)!==esperado) throw new Error('ida-volta-ida deveria repetir a mesma escrita');
     // digitar uma linha e formatar
     await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
-    await evalFn(`(function(){var ps=document.querySelectorAll('#editor p');var r=document.createRange();r.selectNodeContents(ps[3]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);document.getElementById('editor').focus();document.execCommand('insertText',false,'atorvastatina 40 mg 0-0-1');})()`);
+    await evalFn(`(function(){var ps=document.querySelectorAll('#editor p');var r=document.createRange();r.selectNodeContents(ps[ps.length-1]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);document.getElementById('editor').focus();document.execCommand('insertText',false,'atorvastatina 40 mg 0-0-1');})()`);
     await sleep(100);
     await evalFn(`document.getElementById('bposo').click()`);
     numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
@@ -488,14 +491,14 @@ async function waitPort() {
     await colarSis(SISTEMA);
     await sleep(150);
     let sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const numEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0'].join('\n');
+    const numEsp=['ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0'].join('\n');
     if(sisLer!==numEsp) throw new Error('sistema → numérica inesperada:\n'+sisLer);
     if(/PERÍODO|INDETERMINADO|RECOMENDA|CÁLCICA|\|/.test(sisLer)) throw new Error('termos extras não foram ignorados');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('documentos-sistema-numerica.png');
     await evalFn(`document.getElementById('bposo').click()`);
     sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const escEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1'.replace(/.*/,'-ROSUVASTATINA 40MG'),'TOMAR 01 COMPRIMIDO À NOITE','','-PANTOPRAZOL 40MG','TOMAR 01 COMPRIMIDO CEDO EM JEJUM'].join('\n');
+    const escEsp=['ROSUVASTATINA 40MG 0-0-1'.replace(/.*/,'-ROSUVASTATINA 40MG'),'TOMAR 01 COMPRIMIDO À NOITE','','-PANTOPRAZOL 40MG','TOMAR 01 COMPRIMIDO CEDO EM JEJUM'].join('\n');
     if(sisLer.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')!==escEsp.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')) throw new Error('numérica → escrita inesperada:\n'+sisLer);
     if(!sisLer.includes('-ROSUVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE\n\n-PANTOPRAZOL 40MG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('blocos escritos inesperados:\n'+sisLer);
     if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('botão deveria ser Posologia numérica após converter o sistema');
@@ -508,7 +511,7 @@ async function waitPort() {
     const clsSis=await evalFn(`(function(){var ps=[].slice.call(document.querySelectorAll('#editor p'));return ps.every(function(p){var v=(p.textContent||'').replace(/\\s/g,'');return v===''||p.className==='bloco';});})()`);
     if(!clsSis) throw new Error('8 pt após cada linha deveria continuar');
     if(await evalFn(`getComputedStyle(document.getElementById('data')).display`)!=='none') throw new Error('t127: a data não deve aparecer');
-    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo deveria ser o do paciente');
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='receita-'+hoje+'.docx') throw new Error('t132: arquivo da receita usa o nome padrão');
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
     await shot('documentos-sistema-escrita.png');
 
@@ -520,7 +523,7 @@ async function waitPort() {
     await colarSis(SISTEMA_REAL);
     await sleep(200);
     sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
-    const numRealEsp = ['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','METOPROLOL 100MG 1-0-1','LOSARTANA 25MG 0-0-1','EZETIMIBA 10MG 0-0-1','ESPIRONOLACTONA 25MG 1-0-0','DOMPERIDONA 10MG 1-1-1','DIGOXINA 0,25MG 1/2-0-0','DAPAGLIFLOZINA 10MG 1-0-0','COLECALCIFEROL 7.000UI 2 CÁPSULAS 1X/SEMANA','ÁCIDO ACETILSALICÍLICO 100MG 0-1-0'].join('\n');
+    const numRealEsp = ['ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','METOPROLOL 100MG 1-0-1','LOSARTANA 25MG 0-0-1','EZETIMIBA 10MG 0-0-1','ESPIRONOLACTONA 25MG 1-0-0','DOMPERIDONA 10MG 1-1-1','DIGOXINA 0,25MG 1/2-0-0','DAPAGLIFLOZINA 10MG 1-0-0','COLECALCIFEROL 7.000UI 2 CÁPSULAS 1X/SEMANA','ÁCIDO ACETILSALICÍLICO 100MG 0-1-0'].join('\n');
     if (sisLer !== numRealEsp) throw new Error('sistema real → numérica inesperada:\n' + sisLer);
     if (/PERÍODO|INDETERMINADO|QUANTIDADE:|CÁLCICA|POTÁSSICA|SUCCINATO,|OralComprimido/.test(sisLer)) throw new Error('termos extras do texto real não foram ignorados: ' + sisLer);
     await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
@@ -546,8 +549,8 @@ async function waitPort() {
     // t108: lista livre abreviada colada do Word (inclui o caso SANY D 7000)
     {
       const LIVRE108=['MEDICAMENTOS EM USO :','aas 100mg','aradois 25 mg 12/12H','anastrozol 1cp/dia','mirtazapina 15mg 1cp/noite','venlafaxina 150mg 1cp/manhã','anoro 1x/dia','trophic suplemento 1x/dia','D ORTO 1CP/MÊS','SANY D 7000 1CP/SEM','PROSSO 1CP/DIA','PERIVASC 450MG 2X','ROSUVA 10MG/NOITE'].join('\n');
-      const ESC108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-AAS 100MG','','-ARADOIS 25MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ANASTROZOL','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-MIRTAZAPINA 15MG','TOMAR 01 COMPRIMIDO À NOITE','','-VENLAFAXINA 150MG','TOMAR 01 COMPRIMIDO PELA MANHÃ','','USO INALATÓRIO:','','-ANORO','INALAR 1 VEZ AO DIA','','USO ORAL CONTÍNUO:','','TROPHIC SUPLEMENTO 1X/DIA','','-D ORTO','TOMAR 01 COMPRIMIDO UMA VEZ POR MÊS','','-SANY D 7000','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-PROSSO','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-PERIVASC 450MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ROSUVA 10MG','TOMAR 01 COMPRIMIDO À NOITE'].join('\n');
-      const NUM108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','AAS 100MG','ARADOIS 25MG 1-0-1','ANASTROZOL 1-0-0','MIRTAZAPINA 15MG 0-0-1','VENLAFAXINA 150MG 1-0-0','ANORO 1X/DIA','TROPHIC SUPLEMENTO 1X/DIA','D ORTO 1 COMPRIMIDO 1X/MÊS','SANY D 7000 1 COMPRIMIDO 1X/SEMANA','PROSSO 1-0-0','PERIVASC 450MG 1-0-1','ROSUVA 10MG 0-0-1'].join('\n');
+      const ESC108=['-AAS 100MG','','-ARADOIS 25MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ANASTROZOL','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-MIRTAZAPINA 15MG','TOMAR 01 COMPRIMIDO À NOITE','','-VENLAFAXINA 150MG','TOMAR 01 COMPRIMIDO PELA MANHÃ','','USO INALATÓRIO:','','-ANORO','INALAR 1 VEZ AO DIA','','TROPHIC SUPLEMENTO 1X/DIA','','-D ORTO','TOMAR 01 COMPRIMIDO UMA VEZ POR MÊS','','-SANY D 7000','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-PROSSO','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-PERIVASC 450MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ROSUVA 10MG','TOMAR 01 COMPRIMIDO À NOITE'].join('\n');
+      const NUM108=['AAS 100MG','ARADOIS 25MG 1-0-1','ANASTROZOL 1-0-0','MIRTAZAPINA 15MG 0-0-1','VENLAFAXINA 150MG 1-0-0','ANORO 1X/DIA','TROPHIC SUPLEMENTO 1X/DIA','D ORTO 1 COMPRIMIDO 1X/MÊS','SANY D 7000 1 COMPRIMIDO 1X/SEMANA','PROSSO 1-0-0','PERIVASC 450MG 1-0-1','ROSUVA 10MG 0-0-1'].join('\n');
       await evalFn(`document.getElementById('blimpar').click()`);
       await evalFn(`ReceituarioUI.setAba('receituarios')`);
       await evalFn(`ReceituarioUI.setTipo('receita')`);
@@ -618,7 +621,7 @@ async function waitPort() {
       swInfo=await esperarSW();
     }
     if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
-    if(swInfo.keys.join()!=='padrao-softclyn-v5') throw new Error('caches esperados só padrao-softclyn-v5: '+swInfo.keys.join());
+    if(swInfo.keys.join()!=='padrao-softclyn-v6') throw new Error('caches esperados só padrao-softclyn-v6: '+swInfo.keys.join());
     if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
     const vazou=await evalFn(`(async function(){
       var keys=await caches.keys();
@@ -661,7 +664,7 @@ async function waitPort() {
     })()`);
     await evalFn(`document.getElementById('bdocx').click()`);
     const baixadoOff=await evalFn(`window.__ultimoDownload`);
-    if(baixadoOff!=='P. EXEMPLO.docx') throw new Error('offline o download não usou o nome: '+baixadoOff);
+    if(baixadoOff!=='receita-'+hoje+'.docx') throw new Error('t132: offline o download usa o nome padrão: '+baixadoOff);
     console.log('OK offline: editor e Baixar Word');
 
 
@@ -677,15 +680,15 @@ async function waitPort() {
     if(!(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`))) throw new Error('checklist não deveria aparecer nos atendimentos');
     await evalFn(`ReceituarioUI.setAba('exames')`);
     if(await evalFn(`document.getElementById('bdocx').textContent`)!=='Baixar Word') throw new Error('botão deveria se chamar Baixar Word');
-    await evalFn(`ReceituarioUI.setTipo('eco');(function(){var p=Receituario.estrutura('eco').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
-    const mtSol=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var s=ps.find(p=>/^SOLICITO/.test(p.textContent));return getComputedStyle(s).marginTop;})()`);
+    await evalFn(`ReceituarioUI.setTipo('eco');(function(){var p=Receituario.estrutura('eco').slice();ReceituarioUI.preencher(p);})()`);
+    const mtSol=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];return ps[0].textContent+'|'+getComputedStyle(ps[0]).marginTop;})()`);
     const mbHd=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var s=ps.find(p=>/^HD:/.test(p.textContent));return getComputedStyle(s).marginTop+'|'+getComputedStyle(s).marginBottom;})()`);
-    if(mtSol!=='36px') throw new Error('editor: espaço antes de SOLICITO deveria ser 27pt (36px): '+mtSol);
+    if(mtSol!=='ECOCARDIOGRAMA TRANSTORÁCICO|0px') throw new Error('t132: editor do eco começa no exame, sem espaço extra no topo: '+mtSol);
     if(mbHd!=='36px|46.6562px'&&!/^36px\|46\.6/.test(mbHd)) throw new Error('editor: HD deveria ter 27pt antes e 35pt depois: '+mbHd);
     await shot('espacamento-editor-eco.png');
-    await evalFn(`ReceituarioUI.setTipo('labs');(function(){var p=Receituario.estrutura('labs').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    await evalFn(`ReceituarioUI.setTipo('labs');(function(){var p=Receituario.estrutura('labs').slice();ReceituarioUI.preencher(p);})()`);
     await shot('espacamento-editor-labs.png');
-    await evalFn(`ReceituarioUI.setTipo('controle-de-pa');(function(){var p=Receituario.estrutura('controle-de-pa').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    await evalFn(`ReceituarioUI.setTipo('controle-de-pa');(function(){var p=Receituario.estrutura('controle-de-pa').slice();ReceituarioUI.preencher(p);})()`);
     const cpa=await evalFn(`ReceituarioUI.ler().join('|')`);
     if(!/CONTROLE DE PRESSÃO ARTERIAL/.test(cpa)) throw new Error('controle de PA sem título: '+cpa);
     const cpaFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>/CONTROLE DE PRESS/.test(p.textContent));var c=ps.find(p=>/^DATA/.test(p.textContent));var st=getComputedStyle(t),sc=getComputedStyle(c);var ut=t.querySelector('.subw'),uc=c.querySelectorAll('.subw').length;return [st.textAlign,ut?getComputedStyle(ut).textDecorationLine:'none',uc===3&&getComputedStyle(c.querySelector('.subw')).textDecorationLine==='underline'?'underline':'x',c.textContent.indexOf('\t')>=0,sc.whiteSpace].join('|');})()`);
@@ -704,7 +707,7 @@ async function waitPort() {
     if(pagImp!==3) throw new Error('deveria montar 3 páginas de impressão: '+pagImp);
     const txtImp=await evalFn(`[...document.querySelectorAll('#impressao .page')].map(p=>p.innerText.replace(/\\s*\\n\\s*/g,'|')).join(' || ')`)
     if(!/HD: PALPITAÇÕES\?/.test(txtImp)) throw new Error('HD editado do holter não foi respeitado: '+txtImp);
-    if(!/NOME: P\. EXEMPLO/.test(txtImp)) throw new Error('nome compartilhado ausente: '+txtImp);
+    if(/NOME:|SOLICITO|P\. EXEMPLO/.test(txtImp)||!/MAPA/.test(txtImp)||!/ECOCARDIOGRAMA/.test(txtImp)) throw new Error('t132: impressão dos selecionados sem NOME/SOLICITO: '+txtImp);
     await ev('Emulation.setEmulatedMedia',{media:'print'});
     const pdfSel=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:8.27,paperHeight:11.69});
     fs.writeFileSync('/tmp/dcs-previas/checklist-impressao-3-exames.pdf',Buffer.from(pdfSel.data,'base64'));
@@ -737,13 +740,13 @@ async function waitPort() {
     await evalFn(`(function(){var s=document.getElementById('tipo');})()`);
     await evalFn(`ReceituarioUI.setAba('prescricoes')`);
     const nomeP=await evalFn(`ReceituarioUI.ler()[0]`);
-    if(nomeP!=='NOME: P. EXEMPLO') throw new Error('nome compartilhado na prescrição: '+nomeP);
+    if(nomeP!=='USO ENDOVENOSO:') throw new Error('t132: prescrição começa em USO ENDOVENOSO, sem NOME: '+nomeP);
     const txtN=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
     if(!/USO ENDOVENOSO:\|-NORIPURUM OU FERROPURUM 1AMP \+ SF0,9% 100ML\|APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS/.test(txtN)) throw new Error('noripurum texto: '+txtN);
     if(/CONGONHAL|\d{1,2} DE [A-ZÇ]+ DE \d{4}|\d{2}\/\d{2}\/\d{4}/.test(txtN)||!/APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS$/.test(txtN)) throw new Error('t124: prescrição sem CONGONHAL e sem data, terminando na posologia: '+txtN);
     if(!(await evalFn(`document.getElementById('page').classList.contains('sem-data')`))) throw new Error('prescrição não deve ter a data dd/mm/aaaa separada');
-    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('arquivo da prescrição: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
-    const espP=await evalFn(`getComputedStyle(document.querySelectorAll('#editor p')[2]).marginBottom`);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='noripurum-'+hojeR+'.docx') throw new Error('t132: arquivo da prescrição usa o nome padrão: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
+    const espP=await evalFn(`getComputedStyle(document.querySelectorAll('#editor p')[0]).marginBottom`);
     if(espP!=='10.6562px'&&!/^10\.6/.test(espP)) throw new Error('prescrição: 8pt depois de cada linha: '+espP);
     await shot('prescricao-noripurum-editor.png');
     // medicamentos da oral
@@ -824,7 +827,7 @@ async function waitPort() {
     if(await ativa()) throw new Error('t102: antes de mexer na lista a tela é a folha normal');
     await clickChk('eco');
     if(!(await ativa())||await pilhaIds()!=='eco') throw new Error('t102: marcar eco deveria mostrá-lo: '+await pilhaIds());
-    if(!/NOME: P\. EXEMPLO/.test(await pilhaTxt(0))) throw new Error('t102: nome compartilhado na pilha: '+await pilhaTxt(0));
+    if(/NOME:|SOLICITO|P\. EXEMPLO/.test(await pilhaTxt(0))||!/^ECOCARDIOGRAMA TRANSTORÁCICO/.test(await pilhaTxt(0))) throw new Error('t132: pilha do eco sem NOME/SOLICITO e começando no exame: '+await pilhaTxt(0));
     await shot('t102-exames-1-marcado.png');
     await clickChk('holter'); await clickChk('mapa');
     if(await pilhaIds()!=='mapa,holter,eco') throw new Error('t113: 3 marcados, do mais recente para o mais antigo: '+await pilhaIds());
@@ -838,9 +841,10 @@ async function waitPort() {
     await clickChk('eco');
     if(!/HD: SOPRO CARDÍACO/.test(await pilhaTxt(0))) throw new Error('t102: HD editado perdido: '+await pilhaTxt(0));
     // nome editado numa página vale para as outras
-    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));p.textContent='NOME: P. EXEMPLO DOIS';e.dispatchEvent(new Event('input'));})()`);
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=document.createElement('p');p.textContent='NOME: P. EXEMPLO DOIS';e.insertBefore(p,e.firstChild);e.dispatchEvent(new Event('input'));})()`);
     const nomes=await evalFn(`[...document.querySelectorAll('#pilha .page .editor-pilha')].map(e=>{var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));return p?p.textContent:'';}).join('|')`);
-    if(nomes!=='NOME: P. EXEMPLO DOIS|NOME: P. EXEMPLO DOIS|NOME: P. EXEMPLO DOIS') throw new Error('t102: nome compartilhado entre páginas: '+nomes);
+    const pilhaToda=await evalFn(`[...document.querySelectorAll('#pilha .page .editor-pilha')].map(e=>e.innerText).join('|')`);
+    if(nomes!=='||'||/NOME:|P\. EXEMPLO DOIS|SOLICITO/.test(pilhaToda)) throw new Error('t132: NOME digitado numa página da pilha é retirado: '+nomes+' / '+pilhaToda);
     if(!/HD: SOPRO CARDÍACO/.test(await pilhaTxt(0))) throw new Error('t102: sincronizar nome apagou edição');
     // data no rodapé das páginas de exame
     const rod=await evalFn(`[...document.querySelectorAll('#pilha .page .data-pilha')].map(d=>/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(d.textContent.trim())&&d.closest('.page').classList.contains('exame')&&getComputedStyle(d).position==='absolute').join()`);
@@ -905,11 +909,11 @@ async function waitPort() {
     console.log('OK t101/t102 extras: digitação na pilha mantida, Baixar Word principal, medicamentos da oral na pilha');
     }
 
-    // ---- regressão do nome compartilhado com as páginas do checklist (56741eb) ----
+    // ---- t132: NOME:, SOLICITO e USO ORAL retirados também nas páginas do checklist (pilha), docx e impressão ----
     {
     const digitarNome = async (sel, texto) => {
-      await evalFn(`(function(){var e=document.querySelector(${JSON.stringify(sel)});var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));e.focus();var r=document.createRange();r.selectNodeContents(p);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
-      await ev('Input.insertText',{text:texto}); await sleep(150);
+      await evalFn(`(function(){var e=document.querySelector(${JSON.stringify(sel)});var p=document.createElement('p');p.appendChild(document.createElement('br'));e.insertBefore(p,e.firstChild);e.focus();var r=document.createRange();r.selectNodeContents(p);r.collapse(true);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
+      await ev('Input.insertText',{text:'NOME: '+texto}); await sleep(150);
     };
     const clickChk = id => evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
     const nomesTela = () => evalFn(`(function(){var pil=document.body.classList.contains('pilha-ativa');var eds=pil?[...document.querySelectorAll('#pilha .editor-pilha')]:[document.getElementById('editor')];var ids=pil?[...document.querySelectorAll('#pilha .page')].map(p=>p.dataset.tipo):[document.getElementById('tipo').value];return eds.map(function(e,i){var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));return ids[i]+'='+(p?p.textContent:'(sem NOME)');}).join(';');})()`);
@@ -936,53 +940,53 @@ async function waitPort() {
     await evalFn(`ReceituarioUI.setAba('exames')`);
     await clickChk('eco');
     await digitarNome('#pilha .editor-pilha','P. EXEMPLO');
-    await esperar('eco=NOME: P. EXEMPLO','digitado na página do eco');
+    await esperar('eco=(sem NOME)','digitado na página do eco');
     await clickChk('mapa');
-    await esperar('mapa=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','marcar mapa');
+    await esperar('mapa=(sem NOME);eco=(sem NOME)','marcar mapa');
     await clickChk('holter');
-    await esperar('holter=NOME: P. EXEMPLO;mapa=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','marcar holter');
+    await esperar('holter=(sem NOME);mapa=(sem NOME);eco=(sem NOME)','marcar holter');
     let dx = await docxTexto('bdl-sel');
-    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx selecionados exames sem o nome em 3 páginas: '+conta(dx,/NOME: P\. EXEMPLO/g));
+    if(conta(dx,/NOME:|SOLICITO|P\. EXEMPLO/g)!==0||conta(dx,/ECOCARDIOGRAMA|MAPA|HOLTER/g)<3) throw new Error('t132: docx selecionados exames com NOME/SOLICITO ou sem os exames');
     dx = await docxTexto('bdocx');
-    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx principal exames sem o nome em 3 páginas');
+    if(conta(dx,/NOME:|SOLICITO|P\. EXEMPLO/g)!==0) throw new Error('t132: docx principal exames com NOME/SOLICITO');
     let pr = await pdfTexto();
-    if(pr.n!==3 || conta(pr.t,/NOME: P\. EXEMPLO/g)!==3) throw new Error('impressão exames: páginas '+pr.n+' nomes '+conta(pr.t,/NOME: P\. EXEMPLO/g));
+    if(pr.n!==3 || conta(pr.t,/NOME:|SOLICITO|P\. EXEMPLO/g)!==0) throw new Error('t132: impressão exames: páginas '+pr.n+' rótulos '+conta(pr.t,/NOME:|SOLICITO|P\. EXEMPLO/g));
     // desmarcar e remarcar
     await clickChk('mapa'); await clickChk('mapa');
-    await esperar('mapa=NOME: P. EXEMPLO;holter=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','mapa desmarcado e remarcado');
+    await esperar('mapa=(sem NOME);holter=(sem NOME);eco=(sem NOME)','mapa desmarcado e remarcado');
     // prescrições
     await evalFn(`ReceituarioUI.setAba('prescricoes')`);
     await clickChk('vitd-b12-mg'); await clickChk('b12-injetavel'); await clickChk('noripurum');
-    await esperar('noripurum=NOME: P. EXEMPLO;b12-injetavel=NOME: P. EXEMPLO;vitd-b12-mg=NOME: P. EXEMPLO','prescrições marcadas');
+    await esperar('noripurum=(sem NOME);b12-injetavel=(sem NOME);vitd-b12-mg=(sem NOME)','prescrições marcadas');
     dx = await docxTexto('bdl-sel');
-    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx selecionados prescrições sem o nome em 3 páginas');
+    if(conta(dx,/NOME:|USO ORAL|P\. EXEMPLO/g)!==0) throw new Error('t132: docx selecionados prescrições com NOME/USO ORAL');
     pr = await pdfTexto();
-    if(pr.n!==3 || conta(pr.t,/NOME: P\. EXEMPLO/g)!==3) throw new Error('impressão prescrições: páginas '+pr.n+' nomes '+conta(pr.t,/NOME: P\. EXEMPLO/g));
+    if(pr.n!==3 || conta(pr.t,/NOME:|USO ORAL|P\. EXEMPLO/g)!==0) throw new Error('t132: impressão prescrições: páginas '+pr.n+' rótulos '+conta(pr.t,/NOME:|USO ORAL|P\. EXEMPLO/g));
     // digitar na página do meio das prescrições
     await digitarNome('#pilha .page[data-tipo="b12-injetavel"] .editor-pilha',' DOIS');
-    await esperar('noripurum=NOME: P. EXEMPLO DOIS;b12-injetavel=NOME: P. EXEMPLO DOIS;vitd-b12-mg=NOME: P. EXEMPLO DOIS','página do meio');
+    await esperar('noripurum=(sem NOME);b12-injetavel=(sem NOME);vitd-b12-mg=(sem NOME)','página do meio');
     // TIPO
     await evalFn(`(function(){var s=document.getElementById('tipo');s.value='noripurum';s.dispatchEvent(new Event('change'));})()`);
-    await esperar('noripurum=NOME: P. EXEMPLO DOIS;b12-injetavel=NOME: P. EXEMPLO DOIS;vitd-b12-mg=NOME: P. EXEMPLO DOIS','troca de TIPO');
+    await esperar('noripurum=(sem NOME);b12-injetavel=(sem NOME);vitd-b12-mg=(sem NOME)','troca de TIPO');
     // receituários e atendimentos (risco)
     await evalFn(`ReceituarioUI.setAba('receituarios')`);
-    await esperar('receita=NOME: P. EXEMPLO DOIS','receituários');
+    await esperar('receita=(sem NOME)','receituários');
     dx = await docxTexto('bdocx');
-    if(conta(dx,/NOME: P\. EXEMPLO DOIS/g)!==1) throw new Error('docx individual da receita sem o nome');
+    if(conta(dx,/NOME:|USO ORAL|P\. EXEMPLO/g)!==0) throw new Error('t132: docx individual da receita com NOME/USO ORAL');
     await evalFn(`ReceituarioUI.setTipo('atendimento')`);
-    await esperar('atendimento=NOME: P. EXEMPLO DOIS','atendimento');
+    await esperar('atendimento=(sem NOME)','atendimento');
     await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-m')`);
-    await esperar('risco-cirurgico-m=NOME: P. EXEMPLO DOIS','risco cirúrgico M');
+    await esperar('risco-cirurgico-m=(sem NOME)','risco cirúrgico M');
     // exames + controle de PA
     await evalFn(`ReceituarioUI.setAba('exames')`);
     await clickChk('controle-de-pa');
-    await esperar('controle-de-pa=NOME: P. EXEMPLO DOIS;mapa=NOME: P. EXEMPLO DOIS;holter=NOME: P. EXEMPLO DOIS;eco=NOME: P. EXEMPLO DOIS','controle de PA marcado depois');
+    await esperar('controle-de-pa=(sem NOME);mapa=(sem NOME);holter=(sem NOME);eco=(sem NOME)','controle de PA marcado depois');
     // desmarcar tudo: tela em branco; remarcar traz o nome
     await evalFn(`(function(){var t=document.getElementById('chk-todos');t.click();if(t.checked||t.indeterminate)t.click();})()`);
     if(await evalFn(`ReceituarioUI.examesSelecionados().length`)!==0) throw new Error('desmarcar todos');
-    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='P. EXEMPLO DOIS') throw new Error('desmarcar todos não pode apagar o nome da sessão');
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('t132: sessão sem nome');
     await clickChk('labs');
-    await esperar('labs=NOME: P. EXEMPLO DOIS','remarcar depois de desmarcar todos');
+    await esperar('labs=(sem NOME)','remarcar depois de desmarcar todos');
     // nada em storage
     const st = await evalFn(`(function(){var o=[];for(var i=0;i<localStorage.length;i++)o.push(localStorage.getItem(localStorage.key(i)));for(var j=0;j<sessionStorage.length;j++)o.push(sessionStorage.getItem(sessionStorage.key(j)));return o.join('|');})()`);
     if(/EXEMPLO/.test(st)) throw new Error('nome não pode ir para storage');
@@ -991,12 +995,12 @@ async function waitPort() {
     if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('Limpar deveria zerar o nome');
     await evalFn(`ReceituarioUI.setAba('prescricoes')`);
     await clickChk('noripurum');
-    await esperar('noripurum=NOME: ','depois de Limpar');
+    await esperar('noripurum=(sem NOME)','depois de Limpar');
     await evalFn(`(function(){var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();})()`);
     // devolve o nome usado pelos testes seguintes
     await evalFn(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('eco')`);
     await digitarNome('#editor','P. EXEMPLO');
-    console.log('OK nome compartilhado com as páginas do checklist: digitado na pilha e no meio, marcar/desmarcar/remarcar, abas, TIPO, docx e impressão, Limpar');
+    console.log('OK t132 sem NOME/SOLICITO/USO ORAL nas páginas do checklist: digitado na pilha e no meio, marcar/desmarcar/remarcar, abas, TIPO, docx e impressão, Limpar');
     }
 
     // ---- t106: clicar no nome do item na lista à esquerda mostra o pedido na tela principal ----
@@ -1072,7 +1076,7 @@ async function waitPort() {
       fs.writeFileSync('/tmp/t113.docx', Buffer.from(b64,'base64'));
       const { execSync } = require('child_process');
       const x=execSync('unzip -p /tmp/t113.docx word/document.xml').toString().replace(/<[^>]+>/g,'');
-      const pos=[['eco',x.indexOf('ECOCARDIOGRAMA TRANSTOR')],['mapa',x.indexOf('SOLICITO:MAPA')],['holter',x.indexOf('HOLTER')]].filter(p=>p[1]>=0).sort((a,b)=>a[1]-b[1]);
+      const pos=[['eco',x.indexOf('ECOCARDIOGRAMA TRANSTOR')],['mapa',x.indexOf('MAPA')],['holter',x.indexOf('HOLTER')]].filter(p=>p[1]>=0).sort((a,b)=>a[1]-b[1]);
       return pos.map(p=>p[0]).join();
     };
     await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
@@ -1085,7 +1089,7 @@ async function waitPort() {
     await conf('mapa,eco','reclicar no nome MAPA');
     const sy=await evalFn(`Math.round(window.scrollY)`);
     if(sy>5) throw new Error('t113: reclicar no nome deveria rolar até o topo: scrollY='+sy);
-    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));p.textContent='NOME: P. EXEMPLO';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=document.createElement('p');p.textContent='NOME: P. EXEMPLO';e.insertBefore(p,e.firstChild);e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await sleep(200);
     await shot('t113-ordem.png');
     // impressão, baixar selecionados e docx do topo na mesma ordem da tela
@@ -1141,8 +1145,8 @@ async function waitPort() {
       if(rot0!=='Posologia numérica') throw new Error('t115: maioria escrita, botão deveria ser Posologia numérica: '+rot0);
       await evalFn(`document.getElementById('bposo').click()`);
       const c1=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
-      const espN=['NOME: P. EXEMPLO','USO ORAL CONTÍNUO:','D-PREV 7000 1 COMPRIMIDO 1X/SEMANA','CLONAZEPAM 2MG 0-0-1','OLANZAPINA 1-0-0','ALENDRONATO DE SÓDIO 1 COMPRIMIDO 1X/SEMANA','ROSUVASTATINA 10MG 0-0-1'];
-      if(espN.some(e=>!c1.includes(e))||c1.some(l=>/^-|TOMAR/.test(l))) throw new Error('t115: 1 clique no t112 deveria dar tudo numérico:\n'+c1.join('\n'));
+      const espN=['D-PREV 7000 1 COMPRIMIDO 1X/SEMANA','CLONAZEPAM 2MG 0-0-1','OLANZAPINA 1-0-0','ALENDRONATO DE SÓDIO 1 COMPRIMIDO 1X/SEMANA','ROSUVASTATINA 10MG 0-0-1'];
+      if(espN.some(e=>!c1.includes(e))||c1.some(l=>/^-|TOMAR|NOME:|USO ORAL/.test(l))) throw new Error('t115: 1 clique no t112 deveria dar tudo numérico (t132: sem NOME nem USO ORAL):\n'+c1.join('\n'));
       if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('t115: depois da numérica o botão deveria ser Posologia escrita');
       await evalFn(`document.getElementById('bposo').click()`);
       const c2=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
@@ -1152,7 +1156,7 @@ async function waitPort() {
       await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var r=document.createRange();r.selectNodeContents(ed);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
       await evalFn(`ReceituarioUI.colar(${JSON.stringify(T112.join('\n'))})`);
       const cp=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
-      if(espN.some(e=>!cp.includes(e))||cp.some(l=>/^-|TOMAR/.test(l))) throw new Error('t115: colar o t112 deveria dar tudo numérico:\n'+cp.join('\n'));
+      if(espN.some(e=>!cp.includes(e))||cp.some(l=>/^-|TOMAR|NOME:|USO ORAL/.test(l))) throw new Error('t115: colar o t112 deveria dar tudo numérico (t132: sem NOME nem USO ORAL):\n'+cp.join('\n'));
       console.log('OK t115 maioria: t112 (4 escritos, 1 solto) → 1 clique tudo numérico → 2º clique tudo escrito; colar → numérico');
     }
 
@@ -1161,7 +1165,7 @@ async function waitPort() {
     if(await evalFn(`[...document.querySelectorAll('#tipo option')].map(o=>o.value).join()`)!=='consulta-m,consulta-f,atendimento,risco-cirurgico-f,risco-cirurgico-m') throw new Error('riscos na aba atendimentos');
     await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-f')`);
     const rf=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
-    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||/_{5,}/.test(rf)||/CONGONHAL/.test(rf)||!/PROFILAXIA PARA ENDOCARDITE$/.test(rf)) throw new Error('risco F: '+rf);
+    if(!/^RISCO CIRÚRGICO\|/.test(rf)||/NOME:/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||/_{5,}/.test(rf)||/CONGONHAL/.test(rf)||!/PROFILAXIA PARA ENDOCARDITE$/.test(rf)) throw new Error('risco F: '+rf);
     const rfFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>p.textContent==='RISCO CIRÚRGICO');var d=ps.filter(p=>getComputedStyle(p).backgroundColor==='rgb(255, 255, 0)').length;var q=ps.filter(p=>p.classList.contains('qpag')).length;return getComputedStyle(t).textAlign+'|'+d+'|'+q;})()`);
     if(rfFmt!=='center|2|0') throw new Error('risco F formatação: '+rfFmt); // t124: sem a quebra de página da linha CONGONHAL/data
     if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='risco-cirurgico-f-'+hojeR+'.docx') throw new Error('arquivo risco: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
@@ -1189,7 +1193,7 @@ async function waitPort() {
     console.log('opfs:', await evalFn(`window.__opfs?window.__opfs.name:'sem opfs'`), '| suporta:', await evalFn(`typeof window.showDirectoryPicker`), '| seguro:', await evalFn(`window.isSecureContext`), '| msg:', await evalFn(`document.getElementById('msg').textContent`));
     if(!/^Pasta: /.test(await evalFn(`document.getElementById('pasta-nome').textContent`))) throw new Error('nome da pasta não apareceu');
     if(await evalFn(`document.getElementById('bpasta').textContent`)!=='Trocar pasta') throw new Error('botão deveria virar Trocar pasta');
-    await evalFn(`ReceituarioUI.setTipo('mapa');(function(){var p=Receituario.estrutura('mapa').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    await evalFn(`ReceituarioUI.setTipo('mapa');(function(){var p=Receituario.estrutura('mapa').slice();ReceituarioUI.preencher(p);})()`);
     await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
     await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
     await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
@@ -1285,6 +1289,7 @@ async function waitPort() {
     {
       await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
       await evalFn(`ReceituarioUI.setTipo('receita')`); await sleep(120);
+      await evalFn(`ReceituarioUI.preencher(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H'])`); await sleep(80); // t132: receita começa em branco; preenche (rótulos são retirados)
       // sem logo: nenhum elemento com imagem de fundo/ <img> na folha, cabeçalho vazio; na impressão idem
       const logo=await evalFn(`(function(){var r={img:document.querySelectorAll('#page img, #pilha img, .hdr img').length,
         bg:[].filter.call(document.querySelectorAll('#page *, #pilha *, .hdr, .hdr *'),function(e){return getComputedStyle(e).backgroundImage!=='none';}).length,
@@ -1309,7 +1314,7 @@ async function waitPort() {
       if(/<|style|font-family|font-size|Calibri|\u00A0|\r|[\u200B-\u200D\uFEFF]/i.test(plano)) throw new Error('t123 texto puro com lixo: '+JSON.stringify(plano));
       const esperadoPuro=esperado.replace(/\u00A0/g,' ').replace(/^\n+|\n+$/g,'');
       const norm=function(t){return t.replace(/\n{3,}/g,'\n\n').replace(/^\n+|\n+$/g,'');};
-      if(!plano.startsWith('NOME:')) throw new Error('t123 texto puro não começa em NOME: '+JSON.stringify(plano.slice(0,40)));
+      if(!plano.startsWith('-LOSARTANA 50MG')||/NOME:|USO ORAL/.test(plano)) throw new Error('t123/t132: texto puro começa no primeiro item, sem NOME nem USO ORAL: '+JSON.stringify(plano.slice(0,40)));
       const linhasPlano=plano.split('\n').filter(Boolean), linhasEd=esperadoPuro.split('\n').filter(Boolean);
       if(linhasPlano.join('\n')!==linhasEd.join('\n')) throw new Error('t123 texto copiado diferente do editor:\n'+JSON.stringify(linhasPlano)+'\n'+JSON.stringify(linhasEd));
       // HTML simples: só <p>/<br>, sem style/class/font, e text/plain igual
@@ -1391,6 +1396,7 @@ async function waitPort() {
         return {esq:(pr.left-r.left)/mm, dir:(r.right-pr.right)/mm, lh:lh, fs:parseFloat(cs.fontSize), topo:(pr.top-r.top)/mm};})()`;
       for(const [aba,tipo] of [['exames','labs'],['receituarios','receita'],['atendimentos','risco-cirurgico-f']]){
         await evalFn(`ReceituarioUI.setAba(${JSON.stringify(aba)});ReceituarioUI.setTipo(${JSON.stringify(tipo)})`); await sleep(200);
+        if(tipo==='receita'){ await evalFn(`ReceituarioUI.preencher(['-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H'])`); await sleep(80); } // t132: receita começa em branco
         const m=await evalFn(medir);
         if(Math.abs(m.esq-20)>1||Math.abs(m.dir-20)>1) throw new Error('t129 margens laterais '+tipo+': '+JSON.stringify(m));
         if(Math.abs(m.lh-14.6*96/72)>0.3) throw new Error('t129 entrelinha '+tipo+': '+JSON.stringify(m));
@@ -1467,6 +1473,90 @@ async function waitPort() {
       }
       await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
       console.log('OK t130 Conversão: aba à esquerda de Exames, tela inicial, folha em branco sem checklist/tipo/posologia, fonte DejaVu 11 pt, entrelinha 14,6 pt, margens 20 mm, colagem normalizada, Copiar só text/plain, Word, Limpar, mobile 390/360');
+    }
+
+
+    // ---- t132: sem NOME:, SOLICITO, USO ORAL CONTÍNUO e USO ORAL em todas as abas/modelos ----
+    {
+      const ROT=/^\s*(NOME\s*:|SOLICITO\b|USO\s+ORAL\b)/im;
+      await evalFn(`document.getElementById('blimpar').click()`);
+      const tipos=await evalFn(`Receituario.TIPOS.map(t=>t.id)`);
+      for(const id of tipos){
+        await evalFn(`ReceituarioUI.setTipo(${JSON.stringify(id)})`); await sleep(80);
+        const t=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('\\n')`);
+        if(ROT.test(t)) throw new Error('t132: modelo '+id+' com rótulo retirado: '+JSON.stringify(t.slice(0,80)));
+        const dom=await evalFn(`[...document.querySelectorAll('#editor p')].map(p=>p.textContent).join('\\n')`);
+        if(ROT.test(dom)) throw new Error('t132: editor de '+id+' mostra rótulo retirado: '+JSON.stringify(dom.slice(0,80)));
+        const primeiro=await evalFn(`(function(){var p=document.querySelector('#editor p');return p?p.textContent.trim():null;})()`);
+        if(primeiro===null) throw new Error('t132: '+id+' sem parágrafo para colar');
+      }
+      // pilha (checklist) de exames e prescrições
+      for(const [aba,ids] of [['exames',['labs','eco','controle-de-pa']],['prescricoes',['vitd-b12-mg','b12-injetavel','noripurum']]]){
+        await evalFn(`ReceituarioUI.limpar()`);
+        await evalFn(`ReceituarioUI.setAba(${JSON.stringify(aba)})`);
+        for(const id of ids) await evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+        await sleep(200);
+        const pt=await evalFn(`[...document.querySelectorAll('#pilha .editor-pilha')].map(e=>[...e.querySelectorAll('p')].map(p=>p.textContent).join('\\n')).join('\\n')`);
+        if(ROT.test(pt)) throw new Error('t132: pilha de '+aba+' com rótulo retirado: '+JSON.stringify(pt.slice(0,120)));
+        if(aba==='prescricoes' && !/^-COLECALCIFEROL 7000 UI/m.test(pt)) throw new Error('t132: pilha da oral começa no primeiro medicamento: '+JSON.stringify(pt.slice(0,80)));
+      }
+      await evalFn(`ReceituarioUI.limpar()`);
+      // colar em cada aba um texto com os quatro rótulos
+      const colado='NOME: P. EXEMPLO\n\nSOLICITO:\nMAPA\n\nUSO ORAL CONTÍNUO:\n\n-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12/12H\n\nUSO ORAL:\nHD: HAS';
+      for(const [aba,tipo] of [['conversao','conversao'],['exames','mapa'],['exames','labs'],['atendimentos','atendimento'],['atendimentos','risco-cirurgico-m'],['receituarios','receita'],['prescricoes','vitd-b12-mg']]){
+        await evalFn(`ReceituarioUI.limpar()`);
+        await evalFn(`ReceituarioUI.setAba(${JSON.stringify(aba)});ReceituarioUI.setTipo(${JSON.stringify(tipo)})`); await sleep(100);
+        // cursor numa linha nova no fim (colar no meio de uma linha existente juntaria o texto)
+        await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var ps=ed.querySelectorAll('p'),ult=ps[ps.length-1];if(ult.textContent.trim()!==''){var np=document.createElement('p');np.appendChild(document.createElement('br'));ed.appendChild(np);}ps=ed.querySelectorAll('p');var r=document.createRange();r.selectNodeContents(ps[ps.length-1]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);
+          var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+          ev.clipboardData.setData('text/plain',${JSON.stringify(colado)});
+          ed.dispatchEvent(ev);})()`);
+        await sleep(250);
+        const t=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('\\n')`);
+        if(ROT.test(t)||/P\. EXEMPLO/.test(t)) throw new Error('t132: colagem em '+aba+'/'+tipo+' manteve rótulo: '+JSON.stringify(t));
+        if(!/^-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12\/12H$/m.test(t)||!/^MAPA$/m.test(t)||!/^HD: HAS$/m.test(t)) throw new Error('t132: colagem em '+aba+'/'+tipo+' perdeu conteúdo: '+JSON.stringify(t));
+        if(/^\s*\n/.test(t)) throw new Error('t132: colagem em '+aba+'/'+tipo+' deixou linha em branco no topo: '+JSON.stringify(t));
+        // Copiar leva o mesmo conteúdo, sem os rótulos
+        const tp=await evalFn(`Receituario.textoPuro(ReceituarioUI.ler(),{tipo:${JSON.stringify(tipo)}})`);
+        if(ROT.test(tp)) throw new Error('t132: cópia de '+aba+'/'+tipo+' com rótulo: '+JSON.stringify(tp));
+      }
+      // receita transcrita: texto do sistema colado, depois escrita/numérica
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.setAba('receituarios');ReceituarioUI.setTipo('receita')`); await sleep(100);
+      const SIS=['NOME: P. EXEMPLO','Rosuvastatina Cálcica 40 mg','Uso contínuo','1 comprimido, pela noite | Oral | Comprimido','Período: 02/12/2026 - Indeterminado','Recomendações','Não há recomendações para o medicamento','Pantoprazol 40 mg','Uso contínuo','1 comprimido, pela manhã | Oral | Comprimido','Período: 02/12/2026 - Indeterminado','Recomendações','EM JEJUM'].join('\n');
+      await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var ps=ed.querySelectorAll('p');var r=document.createRange();r.selectNodeContents(ps[ps.length-1]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);
+        var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+        ev.clipboardData.setData('text/plain',${JSON.stringify(SIS)});
+        ed.dispatchEvent(ev);})()`);
+      await sleep(250);
+      let rt=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(ROT.test(rt)||!/^ROSUVASTATINA 40MG 0-0-1\nPANTOPRAZOL 40MG 1-0-0$/.test(rt)) throw new Error('t132: sistema colado na receita: '+JSON.stringify(rt));
+      await evalFn(`document.getElementById('bposo').click()`); await sleep(150);
+      rt=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(ROT.test(rt)||!/^-ROSUVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE\n\n-PANTOPRAZOL 40MG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM$/.test(rt)) throw new Error('t132: posologia escrita sem USO ORAL CONTÍNUO: '+JSON.stringify(rt));
+      await evalFn(`document.getElementById('bposo').click()`); await sleep(150);
+      rt=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(ROT.test(rt)||!/^ROSUVASTATINA 40MG 0-0-1\nPANTOPRAZOL 40MG 1-0-0$/.test(rt)) throw new Error('t132: volta à numérica sem USO ORAL CONTÍNUO: '+JSON.stringify(rt));
+      // receita transcrita já escrita (saída do Transcritor) colada
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.setAba('receituarios');ReceituarioUI.setTipo('receita')`); await sleep(100);
+      const TRX='USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE\n\nUSO SUBCUTÂNEO CONTÍNUO:\n\n-INSULINA NPH\nAPLICAR 20 UI PELA MANHÃ E 10 UI À NOITE';
+      await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var ps=ed.querySelectorAll('p');var r=document.createRange();r.selectNodeContents(ps[ps.length-1]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);
+        var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+        ev.clipboardData.setData('text/plain',${JSON.stringify(TRX)});
+        ed.dispatchEvent(ev);})()`);
+      await sleep(250);
+      rt=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(ROT.test(rt)||!rt.startsWith('-ROSUVASTATINA 40MG')||!/USO SUBCUTÂNEO CONTÍNUO:/.test(rt)) throw new Error('t132: saída do Transcritor colada: '+JSON.stringify(rt));
+      // digitar "NOME: ..." no topo também é retirado
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('holter')`); await sleep(100);
+      await evalFn(`(function(){var ed=document.getElementById('editor');var p=document.createElement('p');p.textContent='nome: p. exemplo';ed.insertBefore(p,ed.firstChild);ed.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await sleep(150);
+      rt=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(ROT.test(rt)||!/^HOLTER 24H/.test(rt)) throw new Error('t132: NOME digitado no topo do holter: '+JSON.stringify(rt));
+      await evalFn(`ReceituarioUI.limpar()`);
+      console.log('OK t132 sem NOME:/SOLICITO/USO ORAL (CONTÍNUO) em todas as abas, modelos, pilha, colagem, transcrição, posologia, digitação e cópia');
     }
 
     client.close();

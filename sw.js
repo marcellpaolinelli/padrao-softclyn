@@ -1,7 +1,7 @@
 /* Service worker do Padrão Softclyn.
    Guarda só os arquivos estáticos do site. Nenhum dado de paciente.
    Estratégia: network-first com espera de 3s; se a rede falhar ou demorar, usa o cache. */
-var CACHE = 'padrao-softclyn-v5';
+var CACHE = 'padrao-softclyn-v6';
 var TIMEOUT = 3000;
 var PRECACHE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 

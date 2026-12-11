@@ -374,7 +374,7 @@ var ASSETS=@@ASSETS@@;
   function preencher(par){
     travado=true;
     ed.innerHTML='';
-    par=(par||[]).slice();
+    par=R.semRotulos((par||[]).slice()); // t132: sem NOME:, SOLICITO:, USO ORAL (CONTÍNUO):
     if(!par.length) par=['']; // t130: folha em branco (Conversão) precisa de um parágrafo vazio para digitar/colar
     par.forEach(function(l){
       ed.appendChild(criarParagrafo(l));
@@ -411,12 +411,26 @@ var ASSETS=@@ASSETS@@;
       if(u!==n.nodeValue)n.nodeValue=u;
     }
     if(!ed.querySelector('p')){var p=document.createElement('p');p.appendChild(document.createElement('br'));ed.appendChild(p);}
+    limparRotulosEm(ed); // t132
     aplicarLPa();
     aplicarEspacos();
     if(c)restaurarCursor(c);
     travado=false;
     sincronizarNomeSessao();
     rotuloPosologia();
+  }
+  // t132: tira da folha as linhas NOME:, SOLICITO: e USO ORAL (CONTÍNUO): (coladas ou geradas pela conversão).
+  // Refaz a folha só quando há rótulo; o cursor vai para o fim do conteúdo.
+  function limparRotulosEm(root){
+    var linhas=[].map.call(root.querySelectorAll('p'),function(el){return textoPara(el);});
+    if(!R.temRotulo(linhas)) return;
+    var novas=R.semRotulos(linhas);
+    if(!novas.length) novas=[''];
+    root.innerHTML='';
+    novas.forEach(function(l){ root.appendChild(criarParagrafo(l)); });
+    var ps=root.querySelectorAll('p'), ult=ps[0], k;
+    for(k=0;k<ps.length;k++){ if(textoPara(ps[k])!=='') ult=ps[k]; }
+    try{ var rg=document.createRange(); rg.selectNodeContents(ult); rg.collapse(false); var s=getSelection(); s.removeAllRanges(); s.addRange(rg); }catch(e){}
   }
   // t127: colagem de qualquer fonte (Word, PDF, WhatsApp, outros sistemas) → padrão Softclyn (ver src/normalizar.js, prepararColagem).
   function prepararColagem(t,html,tipo){
@@ -425,6 +439,9 @@ var ASSETS=@@ASSETS@@;
   }
   function colarTexto(t,html){
     t=prepararColagem(t,html,$('tipo').value);
+    // t132: tira NOME:, SOLICITO: e USO ORAL (CONTÍNUO): do texto colado antes da conversão da receita
+    // (senão "NOME: ..." viraria uma linha de medicamento "(REVISAR POSOLOGIA)")
+    t=R.semRotulos(String(t).split('\n')).join('\n');
     // receita: texto do sistema de prescrição vira a forma numérica padrão (NOME DOSE 0-0-1);
     // a forma escrita (inclusive EM JEJUM) fica na memória da sessão para o botão "Posologia escrita".
     var doSistema=false;
@@ -606,6 +623,7 @@ var ASSETS=@@ASSETS@@;
       if(u!==n.nodeValue)n.nodeValue=u;
     }
     if(!root.querySelector('p')){var p=document.createElement('p');p.appendChild(document.createElement('br'));root.appendChild(p);}
+    limparRotulosEm(root); // t132
     var id=root.closest('.page').dataset.tipo, linhas=[];
     [].forEach.call(root.querySelectorAll('p'),function(el){linhas.push(textoPara(el));});
     aplicarEspacosEm(root, linhas, id);
@@ -623,7 +641,7 @@ var ASSETS=@@ASSETS@@;
     e.setAttribute('aria-label', branco?'Folha em branco':R.tipo(id).nome);
     var par=[], data='';
     if(!branco){
-      par=(folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id);
+      par=R.semRotulos((folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id)); // t132
       if(!R.tipo(id).semNome) par=R.aplicarNome(par, nomeSessao);
       while(par.length&&par[par.length-1]==='')par.pop();
       if(R.temData(id)){ data=$('data').textContent||R.dataHoje(); }
@@ -636,7 +654,7 @@ var ASSETS=@@ASSETS@@;
       e.addEventListener('paste',function(ev){
         ev.preventDefault();
         var cdp=ev.clipboardData, hp=''; try{ hp=(cdp&&cdp.getData('text/html'))||''; }catch(x){}
-        var t=prepararColagem((cdp&&cdp.getData('text/plain'))||'',hp,id).toUpperCase();
+        var t=R.semRotulos(prepararColagem((cdp&&cdp.getData('text/plain'))||'',hp,id).split('\n')).join('\n').toUpperCase(); // t132
         e.focus();
         try{document.execCommand('insertText',false,t);}catch(err){}
         normalizarEm(e); salvarPilha();

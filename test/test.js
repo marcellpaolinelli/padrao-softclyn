@@ -4,20 +4,20 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 const D='03/12/2026';
 // maiúsculas + data + nome
 let p=R.montar({tipo:'mapa',nome:'ana teste',texto:'',hd:'has',data:D});
-ok(p.join('|')==='|NOME: ANA TESTE||SOLICITO:|MAPA||HD: HAS',p.join('|'));
+ok(p.join('|')==='MAPA||HD: HAS',p.join('|')); // t132: sem NOME nem SOLICITO
 // nome vazio
-p=R.montar({tipo:'mapa',texto:'',data:D});ok(p[1]==='NOME:');
+p=R.montar({tipo:'mapa',texto:'',data:D});ok(p[0]==='MAPA'&&!p.some(l=>/NOME:/.test(l)),'t132: sem NOME');
 // transcritor colado não duplica cabeçalho
 p=R.montar({tipo:'receita',texto:'USO ORAL CONTÍNUO:\n\n-losartana 50mg\nTomar 01 comprimido de 12/12h\n\nUSO SUBCUTÂNEO CONTÍNUO:\n\n-insulina nph\nAplicar 20 UI pela manhã e 10 UI à noite\n',data:D});
-ok(p.filter(l=>l==='USO ORAL CONTÍNUO:').length===1);ok(p.includes('-LOSARTANA 50MG'));ok(p.includes('APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'));ok(p.includes('USO SUBCUTÂNEO CONTÍNUO:'));
+ok(p.filter(l=>/USO ORAL/.test(l)).length===0,'t132: USO ORAL CONTÍNUO retirado');ok(p[0]==='-LOSARTANA 50MG','t132: receita começa no primeiro item');ok(p.includes('-LOSARTANA 50MG'));ok(p.includes('APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'));ok(p.includes('USO SUBCUTÂNEO CONTÍNUO:'));
 ok(p[p.length-1]==='APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE','t127: receita termina no último item, sem data');
 // receita sem cabeçalho
-p=R.montar({tipo:'receita',texto:'a\nb',data:D});ok(p[3]==='USO ORAL CONTÍNUO:'&&p[5]==='A');
+p=R.montar({tipo:'receita',texto:'a\nb',data:D});ok(p.join('|')==='A|B','t132: receita sem NOME nem USO ORAL CONTÍNUO: '+p.join('|'));
 // NOME: colado
-p=R.montar({tipo:'labs',texto:'Nome: fulano x\nhemograma\n\n\n\ntsh',data:D});ok(p[1]==='NOME: FULANO X'&&p.includes('HEMOGRAMA')&&p.includes('TSH'));
-ok(p.filter(l=>l==='').length===3,'vazios (t127: sem a linha em branco antes da data removida)');
+p=R.montar({tipo:'labs',texto:'Nome: fulano x\nhemograma\n\n\n\ntsh',data:D});ok(!p.some(l=>/NOME:/.test(l))&&p[0]==='HEMOGRAMA'&&p.includes('TSH'),'t132: NOME colado é retirado');
+ok(p.filter(l=>l==='').length===1,'vazios: no máximo 1 vazio seguido (t132: sem os vazios do NOME)');
 // solicito colado
-p=R.montar({tipo:'labs',texto:'solicito:\nhemograma',data:D});ok(p.filter(l=>/SOLICITO/.test(l)).length===1);
+p=R.montar({tipo:'labs',texto:'solicito:\nhemograma',data:D});ok(p.filter(l=>/SOLICITO/.test(l)).length===0&&p[0]==='HEMOGRAMA','t132: SOLICITO colado é retirado');
 ok(R.TIPOS.length===20,'14 tipos + Controle de PA + 3 prescrições padrão + 2 riscos cirúrgicos');
 ok(R.ABAS.length===5&&R.ABAS.map(a=>a.id).join()==='conversao,exames,atendimentos,receituarios,prescricoes','4 abas, Prescrições padrão por último');
 ok(R.tiposDaAba('exames').length===10&&R.tiposDaAba('receituarios')[0].id==='receita');
@@ -45,7 +45,7 @@ ok(R.aposCadaLinha('receita')&&!R.aposCadaLinha('mapa')&&!R.aposCadaLinha('consu
 const sp=R.espacos(p,{tipo:'receita'});
 const iLos=p.indexOf('-LOSARTANA 50MG'), iTom=p.indexOf('TOMAR 01'), iMet=p.indexOf('-METFORMINA');
 ok(sp[iLos]===160,'8pt entre med e posologia na receita');ok(sp[iTom]===160);ok(sp[iMet]===160);
-ok(sp[p.indexOf('NOME:')]===160);
+ok(sp[p.indexOf('-LOSARTANA 50MG')]===160,'t132: 8pt também na primeira linha da receita');
 const html=R.htmlRico(p,{tipo:'receita'});
 ok(html.includes('margin:0;')&&html.includes('margin:0 0 8pt 0'));
 ok(!/margin:\s*18pt/.test(html),'t124: sem o espaço de 18 pt após o timbre no HTML');
@@ -61,7 +61,7 @@ const around=xml.slice(xml.indexOf('-LOSARTANA')-80, xml.indexOf('TOMAR 01')+80)
 ok(around.includes('after="160"')&&xml.slice(xml.indexOf('TOMAR 01')-120, xml.indexOf('TOMAR 01')+40).includes('after="160"'), around.slice(0,200));
 const pMapaSp=R.montar({tipo:'mapa',data:D});
 const spM=R.espacos(pMapaSp,{tipo:'mapa'});
-ok(spM[pMapaSp.indexOf('SOLICITO:')]===0&&spM[pMapaSp.indexOf('MAPA')]===160,'exame: linhas do bloco juntas');
+ok(pMapaSp[0]==='MAPA'&&spM[pMapaSp.indexOf('MAPA')]===160,'exame: linhas do bloco juntas (t132: começa no exame)');
 const spC=R.espacos(R.estrutura('consulta-m'),{tipo:'consulta-m'});
 ok(spC[0]===0,'consulta: linhas juntas');
 // docx por tipo (HD padrão do modelo)
@@ -72,8 +72,8 @@ R.TIPOS.forEach(t=>{const par=R.montar({tipo:t.id,nome:'p. exemplo',texto:amostr
 
 // estrutura inicial (sem data)
 const eRec=R.estrutura('receita');
-ok(eRec[0]==='NOME: '&&eRec.includes('USO ORAL CONTÍNUO:')&&!eRec.some(l=>/^\d{2}\/\d{2}\/\d{4}$/.test(l)));
-ok(R.estrutura('mapa').join('|')==='NOME: ||SOLICITO:|MAPA||HD: HAS');
+ok(eRec.length===0&&!eRec.some(l=>/^\d{2}\/\d{2}\/\d{4}$/.test(l)),'t132: receita começa em branco, sem NOME nem USO ORAL CONTÍNUO');
+ok(R.estrutura('mapa').join('|')==='MAPA||HD: HAS','t132: '+R.estrutura('mapa').join('|'));
 ok(R.estrutura('polissonografia').includes('HD: SAOS'));
 ok(R.estrutura('holter').includes('HD: ARRITMIA?'));
 ok(R.estrutura('eco').includes('HD: ROTINA - HAS'));
@@ -83,8 +83,8 @@ const eMm=R.estrutura('mmii');ok(eMm.includes('USG DOPPLER VENOSO DE MEMBROS INF
 const eAbd=R.estrutura('abdome');ok(eAbd.includes('USG DE ABDOME TOTAL')&&eAbd.includes('HD: ESTEATOSE HEPÁTICA? ATEROMATOSE?'));
 const labsItens=['HEMOGRAMA COMPLETO','UREIA, CREATININA','SÓDIO, POTÁSSIO','TSH, T4 LIVRE','GLICEMIA DE JEJUM, HB GLICADA','ÁCIDO ÚRICO','COLESTEROL TOTAL E FRAÇÕES','TRIGLICÉRIDES','25 (OH) VITAMINA D','VITAMINA B12','','PCR ULTRASSENSÍVEL','TGO, TGP','FERRO, FERRITINA','ALDOSTERONA, RENINA','CPK','BNP','PSA TOTAL E LIVRE','DIGOXINEMIA','RELAÇÃO ALBUMINA/CREATININA URINÁRIA','APO B','LPa'];
 const eLabs=R.estrutura('labs');
-ok(!eLabs.some(l=>/^HD:/.test(l))&&eLabs.includes('SOLICITO:'));
-ok(eLabs[0]==='NOME: '&&eLabs[2]==='SOLICITO:'&&eLabs.slice(3).join('|')===labsItens.join('|'),'labs com a lista completa do modelo');
+ok(!eLabs.some(l=>/^HD:/.test(l))&&!eLabs.some(l=>/SOLICITO/.test(l)),'t132: labs sem HD e sem SOLICITO');
+ok(eLabs[0]==='HEMOGRAMA COMPLETO'&&eLabs.join('|')===labsItens.join('|'),'labs com a lista completa do modelo, começando no primeiro exame (t132)');
 ok(labsItens.filter(l=>l).length===21,'21 exames, com linha em branco entre B12 e PCR');
 ok(eLabs[eLabs.indexOf('VITAMINA B12')+1]===''&&eLabs[eLabs.indexOf('VITAMINA B12')+2]==='PCR ULTRASSENSÍVEL');
 ok(eLabs[eLabs.length-1]==='LPa');
@@ -97,7 +97,7 @@ ok(htmlLabs.includes('>LPa</span>')&&!htmlLabs.includes('>LPA<'),'html não for�
 const xmlLabs=R.documentXml(eLabs.concat(['',D]),{tipo:'labs'});
 ok(xmlLabs.includes('>LP<')&&xmlLabs.includes('w:val="false"')&&xmlLabs.includes('>a<')&&!/>LPA</.test(xmlLabs),'docx: a sem caps');
 ok(xmlLabs.includes('VITAMINA B12')&&xmlLabs.includes('ALDOSTERONA, RENINA')&&xmlLabs.includes('RELAÇÃO ALBUMINA/CREATININA URINÁRIA'));
-ok(R.estrutura('atendimento').join('|')==='NOME: |');
+ok(R.estrutura('atendimento').length===0,'t132: texto livre começa em branco, sem NOME');
 const eCm=R.estrutura('consulta-m'), eCf=R.estrutura('consulta-f');
 ok(eCm[0]==='HISTÓRIA ATUAL:'&&!eCm.some(l=>/^NOME:/.test(l))&&eCm.includes('BEG, CORADO, HIDRATADO, ANICTÉRICO, ACIANÓTICO')&&eCm.includes('CONDUTA:'));
 ok(!eCf.some(l=>/^NOME:/.test(l)));
@@ -156,19 +156,19 @@ ok(R.nomeArquivo(['NOME: ***///:::'],'receita',D)==='receita-03-12-2026.docx','s
 ok(!R.estrutura('consulta-m').some(l=>/^NOME:/.test(l)));
 // nome do paciente compartilhado na sessão (aplicarNome, sem gravar em storage)
 const eMap=R.estrutura('mapa');
-ok(R.aplicarNome(eMap,'paciente exemplo')[0]==='NOME: PACIENTE EXEMPLO');
-ok(R.nomeDoPaciente(R.aplicarNome(eMap,'PACIENTE EXEMPLO'))==='PACIENTE EXEMPLO');
-ok(R.aplicarNome(eMap,'')[0]==='NOME: ','nome vazio');
+ok(R.aplicarNome(eMap,'paciente exemplo').join('|')===eMap.join('|')&&!eMap.some(l=>/^NOME/.test(l)),'t132: aplicarNome não cria NOME: (folha sem linha NOME fica igual)');
+ok(R.nomeDoPaciente(eMap)==='','t132: sem linha NOME, nome do paciente vazio');
+ok(R.aplicarNome(eMap,'')[0]==='MAPA','t132: nome vazio não cria NOME:');
 const eCmNome=R.aplicarNome(R.estrutura('consulta-m'),'PACIENTE EXEMPLO');
 ok(eCmNome[0]==='HISTÓRIA ATUAL:'&&!eCmNome.some(l=>/^NOME:/.test(l)),'consulta-m não ganha NOME:');
 ok(!R.aplicarNome(R.estrutura('consulta-f'),'PACIENTE EXEMPLO').some(l=>/^NOME:/.test(l)));
-ok(R.nomeArquivo(R.aplicarNome(R.estrutura('receita'),'PACIENTE EXEMPLO'),'receita',D)==='PACIENTE EXEMPLO.docx','docx da receita usa o nome aplicado');
+ok(R.nomeArquivo(R.aplicarNome(R.estrutura('receita'),'PACIENTE EXEMPLO'),'receita',D)==='receita-03-12-2026.docx','t132: receita sem linha NOME usa o nome padrão do arquivo');
 ok(R.nomeArquivo(R.aplicarNome(R.estrutura('mapa'),'PACIENTE EXEMPLO'),'mapa',D)==='mapa-03-12-2026.docx');
 // Limpar: nome vazio devolve o campo em branco (estado inicial) nos tipos que têm NOME:
 ['labs','receita','mapa','atendimento'].forEach(function(id){
   const comNome=R.aplicarNome(R.estrutura(id),'PACIENTE EXEMPLO');
   const limpo=R.aplicarNome(comNome,'');
-  ok(limpo[0]==='NOME: ','Limpar zera NOME em '+id);
+  ok(!limpo.some(l=>/^NOME/.test(l))&&limpo.join('|')===R.estrutura(id).join('|'),'t132: Limpar volta ao modelo sem NOME em '+id);
   ok(R.nomeDoPaciente(limpo)==='');
 });
 ok(R.nomeArquivo(R.aplicarNome(R.estrutura('receita'),''),'receita',D)==='receita-03-12-2026.docx','receita sem nome volta ao padrão');
@@ -182,7 +182,7 @@ ok(/caches\.delete/.test(sw),'apaga caches antigos');
 ok(/TIMEOUT\s*=\s*3000/.test(sw),'timeout de 3s');
 ok(/cache:\s*['"]no-store['"]/.test(sw),'fetch ignora cache HTTP');
 ok(!/localStorage/.test(sw)&&!/sessionStorage/.test(sw),'SW sem storage');
-ok(/padrao-softclyn-v5/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+ok(/padrao-softclyn-v6/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
 ok(/index\.html/.test(sw)&&/manifest\.json/.test(sw));
 const tplSw=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
 ok(/serviceWorker\.register\(\s*['"]\.\/sw\.js['"]\s*,\s*\{\s*scope:\s*['"]\.\/['"]\s*\}/.test(tplSw),'registro com escopo relativo');
@@ -400,11 +400,11 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   const mg=id=>{const p=R.estrutura(id).slice(); if(/^NOME/.test(p[0]||''))p[0]='NOME: P. EXEMPLO'; return {p,m:R.margens(p,{tipo:id})};};
   let {p,m}=mg('eco');
   ok(R.ESPACO_EXTRA_EXAME===540,'extra de 27 pt (≈ 2 linhas)');
-  ok(m.antes[p.indexOf('SOLICITO:')-0]===540,'eco: +27 pt antes de SOLICITO');
+  ok(p[0]==='ECOCARDIOGRAMA TRANSTORÁCICO'&&m.antes.every(v=>v===0||/^HD:/.test(p[m.antes.indexOf(v)])),'t132: eco começa no exame, sem espaço extra no topo');
   ok(m.antes[p.findIndex(l=>/^HD:/.test(l))]===540,'eco: +27 pt antes do HD');
   ok(m.depois[p.findIndex(l=>/^HD:/.test(l))]===700,'eco: 8 pt + 27 pt depois do HD');
   ({p,m}=mg('labs'));
-  ok(m.antes[p.indexOf('SOLICITO:')]===540&&m.antes.every((v,i)=>v===0||p[i]==='SOLICITO:'),'labs: só o espaço NOME → SOLICITO');
+  ok(p[0]==='HEMOGRAMA COMPLETO'&&m.antes.every(v=>v===0),'t132: labs começa no primeiro exame, sem espaço extra');
   ({p,m}=mg('controle-de-pa'));
   ok(m.antes.every(v=>v===0),'controle de PA: sem o espaço extra do t93 (espaçamento do modelo)');
   for (const id of ['receita','consulta-m','consulta-f','atendimento']) {
@@ -412,9 +412,9 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
     ok(mm.antes.every(v=>v===0)&&mm.depois.join()===R.espacos(q,{tipo:id}).join(),id+': espaçamento inalterado');
   }
   const xe=R.documentXml(mg('eco').p,{tipo:'eco'});
-  ok(/SOLICITO:/.test(xe)&&xe.includes('w:before="540"'),'docx do eco com espaço extra');
+  ok(!/SOLICITO:|NOME:/.test(xe)&&xe.includes('w:before="540"'),'docx do eco com espaço extra antes do HD, sem SOLICITO nem NOME (t132)');
   const he=R.htmlRico(mg('eco').p,{tipo:'eco'});
-  ok(he.includes('27pt 0 0 0')&&he.includes('27pt 0 35pt 0'),'HTML copiado do eco com os mesmos espaços');
+  ok(!he.includes('27pt 0 0 0')&&he.includes('27pt 0 35pt 0'),'HTML do eco com o espaço extra antes/depois do HD (t132: sem o espaço do SOLICITO)');
   // vários exames: quebra de página e rodapé em todas as páginas
   const docs=['eco','holter','mapa'].map(id=>({par:mg(id).p.concat(['','09/12/2026']),tipo:id}));
   const vx=R.documentXmlVarios(docs).xml;
@@ -428,9 +428,9 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
 {
   const c=R.estrutura('controle-de-pa');
   const limpo=c.map(l=>R.semMarcas(l));
-  ok(limpo[0]==='NOME: '&&limpo[3]==='CONTROLE DE PRESSÃO ARTERIAL'&&R.infoLinha(c[3]).centro&&R.infoLinha(c[3]).sub,'controle de PA: título do modelo, centralizado e sublinhado');
-  ok(limpo[7].split('\t').join('|')==='DATA||||||HORÁRIO||| PRESSÃO ARTERIAL'&&R.infoLinha(c[7]).sub,'controle de PA: colunas com tabulações, sublinhadas');
-  ok(c.length===15&&c.slice(8).every(l=>l===''),'controle de PA: linhas em branco para preencher');
+  ok(limpo[0]==='CONTROLE DE PRESSÃO ARTERIAL'&&R.infoLinha(c[0]).centro&&R.infoLinha(c[0]).sub,'controle de PA: começa no título do modelo (t132: sem NOME), centralizado e sublinhado');
+  ok(limpo[4].split('\t').join('|')==='DATA||||||HORÁRIO||| PRESSÃO ARTERIAL'&&R.infoLinha(c[4]).sub,'controle de PA: colunas com tabulações, sublinhadas');
+  ok(c.length===12&&c.slice(5).every(l=>l===''),'controle de PA: linhas em branco para preencher (t132: sem NOME e sem as linhas em branco do topo)');
   ok(!R.temData('controle-de-pa'),'controle de PA: sem data');
   const xc=R.documentXml(c,{tipo:'controle-de-pa'});
   ok(!/[\u0001-\u0007\uE007]/.test(xc)&&/<w:jc w:val="center"\/>/.test(xc)&&/<w:tab\/>/.test(xc)&&/<w:u w:val="single"\/>/.test(xc),'controle de PA: docx válido com centro, sublinhado e tabulações');
@@ -443,7 +443,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   const ids=R.tiposDaAba('prescricoes').map(t=>t.id);
   ok(ids.join()==='vitd-b12-mg,b12-injetavel,noripurum','prescrições: 3 modelos na ordem');
   const n=R.estrutura('noripurum').map(l=>R.semMarcas(l));
-  ok(n.join('\n')===['NOME: ','','USO ENDOVENOSO:','-NORIPURUM OU FERROPURUM 1AMP + SF0,9% 100ML','APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS'].join('\n'),'noripurum: texto do modelo, sem a linha CONGONHAL e sem as linhas em branco finais');
+  ok(n.join('\n')===['USO ENDOVENOSO:','-NORIPURUM OU FERROPURUM 1AMP + SF0,9% 100ML','APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS'].join('\n'),'noripurum: texto do modelo, sem a linha CONGONHAL e sem as linhas em branco finais');
   const b=R.estrutura('b12-injetavel').map(l=>R.semMarcas(l));
   ok(b.indexOf('-BEDOZE  5MG/ML')>0&&b.includes('APLICAR 1 AMPOLA POR SEMANA POR 6 SEMANAS')&&b.includes('EM SEGUIDA APLICAR 1 AMPOLA, UMA VEZ POR MÊS, CONTÍNUO')&&b.includes('USO INTRAMUSCULAR:'),'b12: texto do modelo');
   const v=R.estrutura('vitd-b12-mg').map(l=>R.semMarcas(l));
@@ -453,7 +453,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(R.nomeArquivo(pn,'noripurum','09/12/2026')==='P. EXEMPLO.docx','prescrição: arquivo NOME DO PACIENTE.docx');
   ok(R.nomeArquivo(R.estrutura('noripurum'),'noripurum','09/12/2026')==='noripurum-09-12-2026.docx','prescrição sem nome: nome padrão');
   const mn=R.margens(R.estrutura('noripurum'),{tipo:'noripurum'});
-  ok(mn.depois[0]===160&&mn.depois[2]===160&&mn.antes.every(x=>x===0),'prescrição: espaçamento do receituário (8 pt depois de cada linha)');
+  ok(mn.depois[0]===160&&mn.depois[1]===160&&mn.antes.every(x=>x===0),'prescrição: espaçamento do receituário (8 pt depois de cada linha)');
   ok(!R.temData('noripurum'),'prescrição: sem a data dd/mm/aaaa separada');
   const docs=ids.map(id=>({par:R.estrutura(id),tipo:id}));
   const vx=R.documentXmlVarios(docs).xml;
@@ -463,7 +463,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
 {
   const f=R.estrutura('risco-cirurgico-f'), m=R.estrutura('risco-cirurgico-m');
   const lf=f.map(l=>R.semMarcas(l)), lm=m.map(l=>R.semMarcas(l));
-  ok(/^NOME:/.test(lf[0]),'risco: tem NOME:');
+  ok(lf[0]==='RISCO CIRÚRGICO'&&!lf.some(l=>/^NOME:/.test(l)),'risco: começa no título, sem NOME: (t132)');
   ok(lf.some(l=>/ENCAMINHADA PARA/.test(l))&&lm.some(l=>/ENCAMINHADO PARA/.test(l)),'risco: concordância ENCAMINHADA/ENCAMINHADO');
   ok(lf.includes('BEG, CORADA, HIDRATADA, ANICTÉRICA, ACIANÓTICA')&&lm.includes('BEG, CORADO, HIDRATADO, ANICTÉRICO, ACIANÓTICO'),'risco: concordância CORADA/CORADO');
   const dif=lf.filter((l,i)=>l!==lm[i]).length + Math.abs(lf.length-lm.length);
@@ -471,7 +471,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(lf.includes('ESCORE DE LEE:')&&lf.includes('ESCORE AUB-HAS2:')&&lf.includes('IDADE ≥ 75 ANOS: 1 PONTO')&&lf.includes('HB < 12: 1 PONTO'),'risco: bloco de escores linha a linha');
   ok(f.filter(l=>R.infoLinha(l).dest).length===2,'risco: duas linhas em amarelo como no modelo');
   ok(lf[lf.length-1]==='PROFILAXIA PARA ENDOCARDITE'&&!lf.some(l=>/_{5,}/.test(l))&&!lm.some(l=>/_{5,}/.test(l)),'t129: risco termina em PROFILAXIA PARA ENDOCARDITE, sem linha de assinatura e sem CONGONHAL/data');
-  ok(R.infoLinha(f[2]).centro&&R.semMarcas(f[2])==='RISCO CIRÚRGICO','risco: título centralizado');
+  ok(R.infoLinha(f[0]).centro&&R.semMarcas(f[0])==='RISCO CIRÚRGICO','risco: título centralizado (t132: primeira linha)');
   ok(R.nomeArquivo(f,'risco-cirurgico-f','09/12/2026')==='risco-cirurgico-f-09-12-2026.docx','risco: arquivo no padrão dos atendimentos');
   ok(!R.temData('risco-cirurgico-f'),'risco: sem data dd/mm/aaaa extra');
   const xf=R.documentXml(f,{tipo:'risco-cirurgico-f'});
@@ -536,7 +536,7 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   ok(!/<w:drawing|r:embed|<w:pict/.test(assets.header),'t123: header1.xml do Word sem desenho/imagem');
   const par=R.montar({tipo:'receita',nome:'p. exemplo',texto:'-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12/12H\n\n-INSULINA NPH\nAPLICAR 20 UI PELA MANHÃ E 10 UI À NOITE',data:D});
   const tp=R.textoPuro(par,{tipo:'receita'});
-  ok(tp.indexOf('NOME: P. EXEMPLO')===0,'t123: texto puro começa em NOME: (sem linha em branco no início)');
+  ok(tp.indexOf('-LOSARTANA 50MG')===0,'t123/t132: texto puro começa no primeiro item (sem NOME, sem USO ORAL CONTÍNUO, sem linha em branco no início): '+JSON.stringify(tp.slice(0,30)));
   ok(!/[<>]|font|style|\u0001|\u0002|\u0003|\u0004|\u0005|\uE007|\uE008/i.test(tp),'t123: texto puro sem HTML, fonte, estilo nem marcas internas');
   ok(!/\r|\u00A0|[ \t]+\n|\n{4,}/.test(tp),'t123: texto puro sem CR, NBSP, espaços no fim da linha nem 3+ linhas em branco');
   ok(/-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12\/12H\n/.test(tp),'t123: quebras de linha preservadas');
@@ -639,8 +639,9 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
     const x=R.documentXml(R.estrutura(t.id),{tipo:t.id});
     ok(/w:right="1134"/.test(x)&&/w:left="1134"/.test(x)&&/w:top="1134"/.test(x),'t129: docx de '+t.id+' com margens de 20 mm');
     const ps=x.match(/<w:spacing [^>]*\/>/g)||[];
-    ok((ps.length>0||t.id==='conversao')&&ps.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129: docx de '+t.id+' com entrelinha exata de 14,6 pt em todos os parágrafos');
-    if(t.id==='conversao'){const xc=R.documentXml(['LINHA UM','LINHA DOIS'],{tipo:'conversao'});const pc=xc.match(/<w:spacing [^>]*\/>/g)||[];ok(pc.length===2&&pc.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129/t130: docx da Conversão com texto tem entrelinha 14,6 pt');}
+    ok((ps.length>0||R.estrutura(t.id).length===0)&&ps.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129: docx de '+t.id+' com entrelinha exata de 14,6 pt em todos os parágrafos');
+    if(R.estrutura(t.id).length===0){const xc=R.documentXml(['LINHA UM','LINHA DOIS'],{tipo:t.id});const pc=xc.match(/<w:spacing [^>]*\/>/g)||[];ok(pc.length===2&&pc.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129/t132: docx de '+t.id+' com texto tem entrelinha 14,6 pt');}
+    if(false){const xc=R.documentXml(['LINHA UM','LINHA DOIS'],{tipo:'conversao'});const pc=xc.match(/<w:spacing [^>]*\/>/g)||[];ok(pc.length===2&&pc.every(sp=>/w:line="292" w:lineRule="exact"/.test(sp)),'t129/t130: docx da Conversão com texto tem entrelinha 14,6 pt');}
   });
   ['risco-cirurgico-f','risco-cirurgico-m'].forEach(id=>{
     const par=R.montar({tipo:id,nome:'p. exemplo',texto:'',data:D});
@@ -662,6 +663,33 @@ ok(!/localStorage|sessionStorage|document\.cookie/.test(num+fs.readFileSync(path
   const tp=R.textoPuro(par,{tipo:'conversao'});
   ok(tp==='TEXTO COLADO DE OUTRA FONTE\nSEGUNDA LINHA','t130: cópia da Conversão em texto puro: '+JSON.stringify(tp));
   ok(R.nomeArquivo(par,'conversao',D)==='conversao-'+D.replace(/\//g,'-')+'.docx','t130: nome do arquivo da Conversão');
+}
+
+// ---- t132: sem NOME:, SOLICITO, USO ORAL CONTÍNUO e USO ORAL em nenhuma aba/modelo ----
+{
+  const ROT=/(^|\n)\s*(NOME\s*:|SOLICITO\b|USO\s+ORAL\b)/i;
+  const semRot=t=>!ROT.test('\n'+t);
+  R.ABAS.forEach(a=>a.tipos.forEach(id=>{
+    const e=R.estrutura(id), m=R.montar({tipo:id,nome:'p. exemplo',texto:'',data:D});
+    ok(!e.some(l=>ROT.test('\n'+R.semMarcas(l))),'t132: estrutura de '+id+' sem NOME:/SOLICITO/USO ORAL');
+    ok(!m.some(l=>ROT.test('\n'+R.semMarcas(l))),'t132: montar de '+id+' sem NOME:/SOLICITO/USO ORAL');
+    ok(semRot(R.textoPuro(e,{tipo:id}))&&semRot(R.htmlSimples(e,{tipo:id})),'t132: cópia de '+id+' sem os rótulos');
+    const x=R.documentXml(e,{tipo:id});
+    ok(!/NOME:|SOLICITO|USO ORAL/.test(x.replace(/<[^>]+>/g,'')),'t132: docx de '+id+' sem os rótulos');
+    ok(e.length===0||R.semMarcas(e[0]).trim()!=='','t132: '+id+' começa direto no conteúdo (sem linha em branco no topo)');
+  }));
+  // colado de outra fonte com os rótulos (inclusive receita transcrita com USO ORAL CONTÍNUO)
+  const colado='NOME: P. EXEMPLO\n\nUSO ORAL CONTÍNUO:\n\n-LOSARTANA 50MG\nTOMAR 01 COMPRIMIDO DE 12/12H\n\nUSO SUBCUTÂNEO CONTÍNUO:\n\n-INSULINA NPH\nAPLICAR 20 UI PELA MANHÃ E 10 UI À NOITE';
+  R.TIPOS.forEach(t=>{
+    const tp=R.textoPuro(colado.split('\n'),{tipo:t.id});
+    ok(semRot(tp)&&tp.indexOf('-LOSARTANA 50MG')===0&&/USO SUBCUTÂNEO CONTÍNUO:/.test(tp),'t132: cópia em '+t.id+' de receita colada sem NOME/USO ORAL, mantendo USO SUBCUTÂNEO: '+JSON.stringify(tp.slice(0,40)));
+  });
+  ok(R.semRotulos(['','nome : p. exemplo','SOLICITO: MAPA','USO ORAL:','uso oral contínuo','USO ENDOVENOSO:','USO INTRAMUSCULAR:','USO INALATÓRIO:','NOMES','SOLICITOU']).join('|')==='MAPA|USO ENDOVENOSO:|USO INTRAMUSCULAR:|USO INALATÓRIO:|NOMES|SOLICITOU','t132: semRotulos tira só os quatro rótulos');
+  ok(R.semRotulos(['','LINHA','']).join('|')==='|LINHA|','t132: sem rótulo, nada muda (nem linhas em branco)');
+  ok(!R.temRotulo(['MAPA','','HD: HAS'])&&R.temRotulo(['NOME: ']),'t132: temRotulo');
+  const v=R.estrutura('vitd-b12-mg');
+  ok(v[0]==='-COLECALCIFEROL 7000 UI','t132: Vitamina D + B12 + Magnésio começa no primeiro medicamento, sem USO ORAL:');
+  ok(R.estrutura('noripurum')[0]==='USO ENDOVENOSO:'&&R.estrutura('b12-injetavel')[0]==='USO INTRAMUSCULAR:','t132: USO ENDOVENOSO e USO INTRAMUSCULAR continuam');
 }
 
 console.log(n+' testes OK');

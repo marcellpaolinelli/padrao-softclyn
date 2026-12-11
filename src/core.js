@@ -43,8 +43,6 @@
       '', '', '', ''
     ]) },
     { id: 'vitd-b12-mg', nome: 'Vitamina D + B12 + Magnésio', cab: '', fixo: '', hd: false, hdPadrao: '', semData: true, dataNoCorpo: true, medicamentos: MED_ORAL, corpo: corpoPrescricao([
-      'USO ORAL:',
-      '',
       '-COLECALCIFEROL 7000 UI',
       'TOMAR 01 COMPRIMIDO POR SEMANA, POR 3 MESES',
       '',
@@ -143,14 +141,14 @@
   ];
   var TIPOS = [
     { id: 'conversao', nome: 'Conversão', cab: '', fixo: '', hd: false, hdPadrao: '', semNome: true, semData: true, corpo: [] },
-    { id: 'receita', nome: 'Receita (uso contínuo)', cab: 'USO ORAL CONTÍNUO:', fixo: '', hd: false, hdPadrao: '' },
-    { id: 'polissonografia', nome: 'Polissonografia', cab: 'SOLICITO:', fixo: 'POLISSONOGRAFIA', hd: true, hdPadrao: 'SAOS' },
-    { id: 'mapa', nome: 'MAPA', cab: 'SOLICITO:', fixo: 'MAPA', hd: true, hdPadrao: 'HAS' },
-    { id: 'holter', nome: 'Holter 24h', cab: 'SOLICITO:', fixo: 'HOLTER 24H', hd: true, hdPadrao: 'ARRITMIA?' },
-    { id: 'eco', nome: 'Ecocardiograma transtorácico', cab: 'SOLICITO:', fixo: 'ECOCARDIOGRAMA TRANSTORÁCICO', hd: true, hdPadrao: 'ROTINA - HAS' },
-    { id: 'carotidas', nome: 'USG Doppler de carótidas e vertebrais', cab: 'SOLICITO:', fixo: 'USG DOPPLER DE CARÓTIDAS E VERTEBRAIS', hd: true, hdPadrao: 'ATEROMATOSE?' },
-    { id: 'ergometrico', nome: 'Teste ergométrico', cab: 'SOLICITO:', fixo: 'TESTE ERGOMÉTRICO', hd: true, hdPadrao: 'DOR ATÍPICA' },
-    { id: 'mmii', nome: 'USG Doppler de MMII', cab: 'SOLICITO:', fixo: 'USG DOPPLER VENOSO DE MEMBROS INFERIORES', hd: true, hdPadrao: 'INSUFICIÊNCIA VENOSA PERIFÉRICA?' },
+    { id: 'receita', nome: 'Receita (uso contínuo)', cab: '', fixo: '', hd: false, hdPadrao: '' },
+    { id: 'polissonografia', nome: 'Polissonografia', cab: '', fixo: 'POLISSONOGRAFIA', hd: true, hdPadrao: 'SAOS' },
+    { id: 'mapa', nome: 'MAPA', cab: '', fixo: 'MAPA', hd: true, hdPadrao: 'HAS' },
+    { id: 'holter', nome: 'Holter 24h', cab: '', fixo: 'HOLTER 24H', hd: true, hdPadrao: 'ARRITMIA?' },
+    { id: 'eco', nome: 'Ecocardiograma transtorácico', cab: '', fixo: 'ECOCARDIOGRAMA TRANSTORÁCICO', hd: true, hdPadrao: 'ROTINA - HAS' },
+    { id: 'carotidas', nome: 'USG Doppler de carótidas e vertebrais', cab: '', fixo: 'USG DOPPLER DE CARÓTIDAS E VERTEBRAIS', hd: true, hdPadrao: 'ATEROMATOSE?' },
+    { id: 'ergometrico', nome: 'Teste ergométrico', cab: '', fixo: 'TESTE ERGOMÉTRICO', hd: true, hdPadrao: 'DOR ATÍPICA' },
+    { id: 'mmii', nome: 'USG Doppler de MMII', cab: '', fixo: 'USG DOPPLER VENOSO DE MEMBROS INFERIORES', hd: true, hdPadrao: 'INSUFICIÊNCIA VENOSA PERIFÉRICA?' },
     // t98: conteúdo padrão será enviado depois pelo Marcell — só o título, corpo editável vazio.
     // t100: modelo "Controle de Pressão Arterial" — título centralizado e sublinhado, colunas
     // DATA | HORÁRIO | PRESSÃO ARTERIAL (sublinhadas, separadas por tabulações padrão de 709 twips),
@@ -162,8 +160,8 @@
       FMT_SUB + 'DATA' + '\t\t\t\t\t\t' + 'HORÁRIO' + '\t\t\t ' + 'PRESSÃO ARTERIAL',
       '', '', '', '', '', '', ''
     ] },
-    { id: 'abdome', nome: 'USG de abdome total', cab: 'SOLICITO:', fixo: 'USG DE ABDOME TOTAL', hd: true, hdPadrao: 'ESTEATOSE HEPÁTICA? ATEROMATOSE?' },
-    { id: 'labs', nome: 'Exames laboratoriais', cab: 'SOLICITO:', fixo: '', hd: false, hdPadrao: '', corpo: [
+    { id: 'abdome', nome: 'USG de abdome total', cab: '', fixo: 'USG DE ABDOME TOTAL', hd: true, hdPadrao: 'ESTEATOSE HEPÁTICA? ATEROMATOSE?' },
+    { id: 'labs', nome: 'Exames laboratoriais', cab: '', fixo: '', hd: false, hdPadrao: '', corpo: [
       'HEMOGRAMA COMPLETO',
       'UREIA, CREATININA',
       'SÓDIO, POTÁSSIO',
@@ -343,14 +341,11 @@
 
   function estrutura(id) {
     var t = tipo(id), p = [];
-    if (!t.semNome) {
-      p.push('NOME: ');
-      p.push('');
-    }
-    if (t.cab) {
-      p.push(t.cab);
+    // t132: sem "NOME:" em nenhuma aba
+    if (t.cab || t.fixo || t.hd) { // t132: cab vazio (SOLICITO retirado); o exame fixo e o HD continuam
+      if (t.cab) p.push(t.cab);
       if (t.fixo) p.push(t.fixo);
-      else if (!(t.corpo && t.corpo.length)) p.push('');
+      else if (!t.cab && !(t.corpo && t.corpo.length) && !t.hd) p.push('');
       if (t.hd) {
         p.push('');
         p.push(t.hdPadrao ? 'HD: ' + t.hdPadrao : 'HD: ');
@@ -359,7 +354,41 @@
     if (t.corpo && t.corpo.length) {
       t.corpo.forEach(function (l) { p.push(l.indexOf(MARCA_DATA_CORPO) >= 0 ? l.replace(MARCA_DATA_CORPO, '') : l); });
     }
+    p = semRotulos(p); // t132
+    while (p.length && infoLinha(p[0]).texto.trim() === '') p.shift(); // t132: folha começa direto no conteúdo
     return p;
+  }
+
+  // t132: retirar de todas as abas as linhas "NOME: ...", "SOLICITO:" e "USO ORAL CONTÍNUO:" / "USO ORAL:"
+  // (inclusive quando vêm coladas de outra fonte ou geradas pela conversão de receita).
+  // "SOLICITO: TEXTO" na mesma linha perde só o rótulo. USO ENDOVENOSO, USO INTRAMUSCULAR,
+  // USO SUBCUTÂNEO CONTÍNUO e USO INALATÓRIO continuam. Tira as linhas em branco que sobram no topo.
+  function semRotulos(par) {
+    var out = [], mudou = false;
+    (par || []).forEach(function (l) {
+      l = String(l == null ? '' : l);
+      var info = infoLinha(l), marcas = l.slice(0, l.length - info.texto.length);
+      var s = info.texto.replace(/\u00a0/g, ' ').trim();
+      if (/^NOME\s*:/i.test(s)) { mudou = true; return; }
+      var ms = /^SOLICITO\s*:?\s*(.*)$/i.exec(s);
+      if (ms && (/^SOLICITO\s*:/i.test(s) || /^SOLICITO$/i.test(s))) {
+        mudou = true;
+        if (ms[1].trim()) out.push(marcas + ms[1].trim());
+        return;
+      }
+      if (/^USO\s+ORAL(\s+CONT[IÍ]NUO)?\s*:?\s*$/i.test(s)) { mudou = true; return; }
+      out.push(l);
+    });
+    if (mudou) {
+      while (out.length && infoLinha(out[0]).texto.trim() === '') out.shift();
+      // no máximo uma linha em branco seguida (a que separava o rótulo retirado não fica duplicada)
+      out = out.filter(function (l, i) { return !(i > 0 && infoLinha(l).texto.trim() === '' && infoLinha(out[i - 1]).texto.trim() === ''); });
+    }
+    return out;
+  }
+  function temRotulo(par) {
+    var a = (par || []).map(String), b = semRotulos(a);
+    return a.length !== b.length || a.some(function (l, i) { return l !== b[i]; });
   }
 
 
@@ -384,19 +413,14 @@
     while (lim.length && lim[lim.length - 1] === '') lim.pop();
     var hdTexto = up(Object.prototype.hasOwnProperty.call(o, 'hd') ? o.hd : (t.hdPadrao || '')).trim();
     var p = [];
-    if (!t.semNome) {
-      p.push('');
-      p.push(nome ? 'NOME: ' + nome : 'NOME:');
-      p.push('');
-    }
+    // t132: sem "NOME:" em nenhuma aba (o nome colado é descartado)
     // cabeçalho do tipo (não duplica se o texto colado já traz um)
     var primeira = lim.length ? lim[0] : '';
     var jaTem = (t.id === 'receita' && /^USO .*:$/.test(primeira)) || (t.cab === 'SOLICITO:' && /^SOLICITO\s*:/.test(primeira));
     if (t.cab) {
-      if (jaTem && t.cab === 'SOLICITO:') { lim[0] = 'SOLICITO:' + (primeira.replace(/^SOLICITO\s*:\s*/, '') ? ' ' + primeira.replace(/^SOLICITO\s*:\s*/, '') : ''); }
       if (!jaTem) p.push(t.cab);
-      if (t.fixo) p.push(t.fixo);
     }
+    if (t.fixo) p.push(t.fixo);
     if (lim.length) {
       if (t.cab && t.id === 'receita' && !jaTem) p.push('');
       lim.forEach(function (l) { p.push(l); });
@@ -406,7 +430,7 @@
       p.push('');
       p.push(o.data || dataHoje());
     }
-    return p;
+    return semRotulos(p); // t132
   }
 
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -429,13 +453,10 @@
       else if (iSol < 0 && /^SOLICITO\s*:/i.test(s)) iSol = i;
       else if (iHd < 0 && /^HD\s*:/i.test(s)) iHd = i;
     }
-    if (iSol > 0 && (iNome < 0 || iNome < iSol)) antes[iSol] += ESPACO_EXTRA_EXAME;
-    if (iSol < 0 && iNome >= 0) {
-      for (i = iNome + 1; i < par.length; i++) {
-        if (String(par[i] || '').trim() !== '') { antes[i] += ESPACO_EXTRA_EXAME; break; }
-      }
+    // t132: sem NOME nem SOLICITO; o espaço extra antes do HD continua (entre o(s) exame(s) e o HD)
+    if (iHd > 0) {
+      for (i = 0; i < iHd; i++) { if (String(par[i] || '').trim() !== '') { antes[iHd] += ESPACO_EXTRA_EXAME; break; } }
     }
-    if (iHd > 0 && iSol >= 0 && iHd > iSol) antes[iHd] += ESPACO_EXTRA_EXAME;
     if (iHd >= 0) depois[iHd] += ESPACO_EXTRA_EXAME;
     return { antes: antes, depois: depois };
   }
@@ -454,6 +475,7 @@
     });
   }
   function parDoTipo(par, opts) {
+    par = semRotulos(par); // t132: Copiar, Word e impressão nunca levam NOME:, SOLICITO: nem USO ORAL (CONTÍNUO):
     if (opts && opts.tipo && !temData(opts.tipo)) {
       return par.filter(function (l) { return !ehData(l); });
     }
@@ -697,6 +719,6 @@
     return zip(arquivosDocx(documentXml(par, opts), assets, rodape, partes.data));
   }
 
-  var api = { TIPOS: TIPOS, ABAS: ABAS, tipo: tipo, aba: aba, tiposDaAba: tiposDaAba, abaDoTipo: abaDoTipo, dataNoRodape: dataNoRodape, temData: temData, aposCadaLinha: aposCadaLinha, nomeDoPaciente: nomeDoPaciente, aplicarNome: aplicarNome, sanitizarNomeArquivo: sanitizarNomeArquivo, nomeArquivo: nomeArquivo, formaLPa: formaLPa, up: up, estrutura: estrutura, montar: montar, espacos: espacos, margens: margens, extrasExame: extrasExame, ESPACO_EXTRA_EXAME: ESPACO_EXTRA_EXAME, htmlRico: htmlRico, textoPuro: textoPuro, htmlSimples: htmlSimples, docx: docx, docxVarios: docxVarios, documentXmlVarios: documentXmlVarios, documentXml: documentXml, footerXml: footerXml, dataHoje: dataHoje, crc32: crc32, ESPACO_ANTES_DATA: ESPACO_ANTES_DATA, ehData: ehData, dataExtenso: dataExtenso, semMarcas: semMarcas, infoLinha: infoLinha, MED_ORAL: MED_ORAL, FMT: { TIT: FMT_TIT, CENTRO: FMT_CENTRO, SUB: FMT_SUB, DEST: FMT_DEST, QUEBRA: FMT_QDATA } };
+  var api = { TIPOS: TIPOS, ABAS: ABAS, tipo: tipo, aba: aba, tiposDaAba: tiposDaAba, abaDoTipo: abaDoTipo, dataNoRodape: dataNoRodape, temData: temData, aposCadaLinha: aposCadaLinha, nomeDoPaciente: nomeDoPaciente, aplicarNome: aplicarNome, sanitizarNomeArquivo: sanitizarNomeArquivo, nomeArquivo: nomeArquivo, semRotulos: semRotulos, temRotulo: temRotulo, formaLPa: formaLPa, up: up, estrutura: estrutura, montar: montar, espacos: espacos, margens: margens, extrasExame: extrasExame, ESPACO_EXTRA_EXAME: ESPACO_EXTRA_EXAME, htmlRico: htmlRico, textoPuro: textoPuro, htmlSimples: htmlSimples, docx: docx, docxVarios: docxVarios, documentXmlVarios: documentXmlVarios, documentXml: documentXml, footerXml: footerXml, dataHoje: dataHoje, crc32: crc32, ESPACO_ANTES_DATA: ESPACO_ANTES_DATA, ehData: ehData, dataExtenso: dataExtenso, semMarcas: semMarcas, infoLinha: infoLinha, MED_ORAL: MED_ORAL, FMT: { TIT: FMT_TIT, CENTRO: FMT_CENTRO, SUB: FMT_SUB, DEST: FMT_DEST, QUEBRA: FMT_QDATA } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Receituario = api;
 })(typeof window !== 'undefined' ? window : globalThis);
