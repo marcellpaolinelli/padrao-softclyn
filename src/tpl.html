@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Padrão Softclyn">
+<title>Padrão Softclyn</title>
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1f6f5c;--g2:#185a4b}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#dfe5e2;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#1c2421}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--g);color:#fff;padding:8px 16px;min-height:48px}
+.bar h1{margin:0 12px 0 0;font-size:16px;font-weight:600}
+.abas{display:flex;align-items:stretch;gap:0}
+.abas button{background:transparent;color:#fff;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.abas button:hover{background:#ffffff18}
+.abas button[aria-selected="true"]{background:#ffffff28;border-bottom-color:#fff}
+.tipo-wrap{display:flex;align-items:center;gap:8px}
+.tipo-wrap.oculto{display:none}
+.bar label{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.9}
+.bar select{border:0;border-radius:5px;padding:7px 10px;font:inherit;font-size:13px;min-width:220px;background:#fff;color:#1c2421}
+.bar button.oculto{display:none}
+.bar .acoes{display:flex;gap:8px;align-items:center;margin-left:auto}
+.bar button{border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}
+.bar button.pri{background:#fff;color:var(--g);padding:10px 18px;font-size:15px;box-shadow:0 1px 0 #0002}
+.bar button.pri:hover{background:#f3f8f6}
+.bar button.sec{background:transparent;color:#fff;border:1px solid #ffffffaa;padding:7px 12px;font-size:13px}
+.bar button.sec:hover{background:#ffffff22}
+.bar #msg{font-size:12px;min-width:8em}
+.stage{display:flex;justify-content:center;padding:24px 16px 48px}
+.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px #0003;position:relative;padding:0 14.98mm 22.51mm 15.01mm;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;color:#000;text-align:left}
+.hdr{padding-top:4.99mm;height:34.5mm;position:relative;margin:0 -14.98mm 0 -15.01mm;pointer-events:none;user-select:none}
+#editor,.editor-imp{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
+#editor p,.editor-imp p,#data,.data-imp{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+#editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
+#editor p.bloco,.editor-imp p.bloco{margin:0 0 8pt}
+#editor .subw,.editor-imp .subw{text-decoration:underline}
+#editor p.centro,.editor-imp p.centro{text-align:center}
+
+#editor p.dest,.editor-imp p.dest{background:#ff0}
+#editor p.tabs,.editor-imp p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
+#editor p.qpag,.editor-imp p.qpag{break-before:page;page-break-before:always}
+#editor p.risco,.editor-imp p.risco{line-height:1.15;margin-bottom:5pt}
+#data{margin:72pt 0 0;user-select:none;-webkit-user-select:none}
+.page.exame{height:297mm;min-height:297mm}
+.page.exame #data,.page.exame .data-imp{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+.page.exame #editor,.page.exame .editor-imp{padding-bottom:20pt}
+.page.sem-data #data{display:none}
+@media(max-width:900px){.bar .acoes{margin-left:0}.bar select{min-width:160px;flex:1}.abas{width:100%;order:2}}
+@media print{
+  @page{size:A4;margin:0}
+  .checklist{display:none!important}
+  body.imprimindo-varios .stage>.page,body.imprimindo-varios #pilha{display:none!important}
+  body.imprimindo-varios #impressao{display:block!important}
+  #impressao .page{margin:0;box-shadow:none;break-after:page;page-break-after:always}
+  body.pilha-ativa #pilha .page{margin:0;box-shadow:none;break-after:page;page-break-after:always}
+  body.pilha-ativa #pilha .page:last-child{break-after:auto;page-break-after:auto}
+  #impressao .page:last-child{break-after:auto;page-break-after:auto}
+  html,body{margin:0;padding:0;background:#fff!important;color:#000}
+  .bar,.stage{background:transparent}
+  .bar,#msg{display:none!important}
+  .stage{display:block;padding:0;margin:0}
+  .page{width:210mm;min-height:297mm;margin:0;box-shadow:none;background:#fff;overflow:hidden}
+  .page.exame{height:297mm;min-height:297mm}
+  #editor,#editor p{caret-color:transparent;outline:none}
+  #editor p,#data{font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-transform:uppercase;color:#000}
+  #editor .lpa,.editor-imp .lpa,#data .lpa,.data-imp .lpa{text-transform:none}
+  .hdr,.page{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+.checklist{width:250px;flex:0 0 250px;background:#fff;border-radius:8px;box-shadow:0 2px 12px #0002;padding:14px 14px 16px;align-self:flex-start;position:sticky;top:16px;font-size:13px}
+.checklist.oculto{display:none}
+.checklist h2{margin:0 0 4px;font-size:14px;color:var(--g)}
+.checklist p.dica{margin:0 0 10px;font-size:12px;color:#556}
+.checklist label{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:4px;cursor:pointer}
+.checklist label:hover{background:#eef4f1}
+.checklist input{width:16px;height:16px;accent-color:var(--g)}
+.checklist .todos{border-bottom:1px solid #dde5e1;margin-bottom:4px;padding-bottom:6px;font-weight:600}
+#medicamentos{margin-top:14px;border-top:1px solid #dde5e1;padding-top:10px}
+#medicamentos.oculto{display:none}
+.checklist .acoes-check{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.checklist button{border:0;border-radius:6px;font:inherit;font-weight:600;padding:9px 10px;cursor:pointer}
+.checklist button.pri{background:var(--g);color:#fff}
+.checklist button.sec{background:#eef4f1;color:var(--g)}
+.stage{gap:20px;align-items:flex-start}
+#pilha{display:none;flex-direction:column;gap:24px}
+#pilha .page{scroll-margin-top:12px}
+#pilha .page.destaque{animation:destaque-pilha 1.6s ease-out}
+@keyframes destaque-pilha{0%{box-shadow:0 0 0 4px #2f7d62,0 2px 12px #0002}100%{box-shadow:0 2px 12px #0002}}
+@media print{#pilha .page.destaque{animation:none}}
+body.pilha-ativa #pilha{display:flex}
+body.pilha-ativa #page{display:none}
+#pilha .editor-pilha{outline:none;padding-top:calc(6mm + 18pt);min-height:48mm;caret-color:#1c2421}
+#pilha .editor-pilha p{margin:0;line-height:1;text-transform:uppercase;min-height:1em;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt;text-align:left}
+#pilha .editor-pilha p.bloco{margin:0 0 8pt}
+#pilha .editor-pilha p.centro{text-align:center}
+#pilha .editor-pilha .subw{text-decoration:underline}
+#pilha .editor-pilha p.dest{background:#ff0}
+#pilha .editor-pilha p.tabs{white-space:pre;tab-size:35.45pt;-moz-tab-size:35.45pt}
+#pilha .editor-pilha p.risco{line-height:1.15;margin-bottom:5pt}
+#pilha .editor-pilha .lpa{text-transform:none}
+#pilha .data-pilha{margin:72pt 0 0;text-transform:uppercase;font-family:Calibri,Carlito,'Segoe UI',sans-serif;font-size:11pt}
+#pilha .page.exame .data-pilha{position:absolute;left:15.01mm;right:14.98mm;bottom:22.51mm;margin:0}
+#pilha .page.sem-data .data-pilha{display:none}
+#pilha .page.exame .editor-pilha{padding-bottom:20pt}
+.pasta{display:flex;align-items:center;gap:6px;font-size:12px}
+.pasta button{background:transparent;color:#fff;border:1px solid #ffffffaa;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
+.pasta #pasta-nome{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.95}
+#impressao{display:none}
+/* t117: celular e tablet em pé (≤ 768px). No computador nada muda. */
+.chk-recolher{display:none}
+@media screen and (max-width:768px){
+  html,body{overflow-x:hidden}
+  .bar{padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 0 calc(10px + env(safe-area-inset-left,0px));gap:8px}
+  .bar h1{margin-right:4px}
+  .tipo-wrap{flex:1 1 160px;min-width:0}
+  .bar select{min-width:0;width:100%;flex:1}
+  .bar .acoes{margin-left:0;width:100%;flex-wrap:wrap;gap:6px;order:3}
+  .bar .acoes button.pri{padding:9px 12px;font-size:14px}
+  .bar .acoes button.sec{padding:7px 10px}
+  .bar #msg{flex:1 1 100%;min-width:0}
+  .bar #msg:empty{display:none}
+  .abas{order:4;width:100%}
+  .abas{flex-wrap:wrap;overflow-x:visible}
+  .abas button{flex:1 1 auto;white-space:nowrap;padding:9px 6px;font-size:13.5px}
+  .stage{flex-direction:column;align-items:stretch;gap:12px;padding:12px calc(8px + env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px))}
+  .checklist{width:100%;flex:0 0 auto;position:static;padding:10px 12px 12px}
+  .checklist .chk-recolher{display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;color:var(--g);padding:4px 2px;font-size:14px;text-align:left}
+  .checklist h2#chk-titulo{display:none}
+  .checklist .chk-seta{font-size:12px}
+  .checklist.recolhido > :not(.chk-recolher){display:none}
+  .checklist .acoes-check{flex-direction:row;flex-wrap:wrap}
+  .checklist .acoes-check button{flex:1 1 140px}
+  #page,#pilha{zoom:var(--esc-folha,1);align-self:center}
+  #pilha{align-items:center}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1 title="Nada sai do seu navegador">Padrão Softclyn</h1>
+  <nav class="abas" id="abas" role="tablist" aria-label="Seções"></nav>
+  <div class="tipo-wrap" id="tipo-wrap">
+    <label for="tipo">Tipo</label>
+    <select id="tipo"></select>
+  </div>
+  <div class="acoes">
+    <span id="msg"></span>
+    <button type="button" class="sec oculto" id="bposo" title="Passa a posologia numérica (LOSARTANA 50MG 1-0-1) para a forma escrita (TOMAR 01 COMPRIMIDO...)">Posologia escrita</button>
+    <button type="button" class="sec" id="blimpar">Limpar</button>
+    <button type="button" class="sec" id="bcopy" title="Copia só texto puro (sem fonte nem tamanho): ao colar no Softclyn, o texto assume a fonte padrão dele">Copiar</button>
+    <button type="button" class="sec" id="bcopyhtml" title="Alternativa: HTML mínimo (só parágrafos e quebras, sem fonte nem estilo) mais o texto puro">Copiar HTML simples</button>
+    <button type="button" class="pri" id="bdocx">Baixar Word</button>
+    <span class="pasta" id="pasta-wrap"><button type="button" class="sec" id="bpasta" title="Escolhe a pasta onde os arquivos .docx serão salvos">Escolher pasta</button><span id="pasta-nome"></span></span>
+    <button type="button" class="pri" id="bprint" title="Ctrl+P">Imprimir</button>
+  </div>
+</header>
+<div class="stage">
+  <aside class="checklist oculto" id="checklist" aria-label="Checklist de exames">
+    <button type="button" class="chk-recolher" id="chk-recolher" aria-expanded="true" aria-controls="lista-check"><span id="chk-recolher-titulo">Checklist de exames</span><span class="chk-seta" id="chk-seta" aria-hidden="true">▲ recolher</span></button>
+    <h2 id="chk-titulo">Checklist de exames</h2>
+    <p class="dica" id="chk-dica">Marque os exames e imprima ou baixe todos de uma vez (um por página).</p>
+    <label class="todos"><input type="checkbox" id="chk-todos"> Todos</label>
+    <div id="lista-check"></div>
+    <div id="medicamentos" class="oculto">
+      <h2>Medicamentos</h2>
+      <p class="dica">Desmarque para tirar o medicamento da prescrição.</p>
+      <div id="lista-med"></div>
+    </div>
+    <div class="acoes-check">
+      <button type="button" class="pri" id="bimp-sel">Imprimir selecionados</button>
+      <button type="button" class="sec" id="bdl-sel">Baixar selecionados</button>
+    </div>
+  </aside>
+  <div class="page" id="page">
+    <div class="hdr" contenteditable="false"></div>
+    <div id="editor" contenteditable="true" spellcheck="false" role="textbox" aria-label="Texto do receituário"></div>
+    <p id="data" contenteditable="false"></p>
+  </div>
+  <div id="pilha" aria-label="Documentos selecionados"></div>
+  <div id="impressao" aria-hidden="true"></div>
+</div>
+<script>@@NORMALIZAR@@</script>
+<script>@@TRANSCRITOR@@</script>
+<script>@@NUMERICA@@</script>
+<script>@@CORE@@</script>
+<script>
+var ASSETS=@@ASSETS@@;
+(function(){
+  var R=Receituario,$=function(i){return document.getElementById(i)},ed=$('editor'),travado=false;
+
+  var abaAtual='exames', tipoAtual=null, folhas={}, nomeSessao='', memoriaPosologia={};
+  var tipoPorAba={}; R.ABAS.forEach(function(a){tipoPorAba[a.id]=a.tipos[0];});
+
+  R.ABAS.forEach(function(a){
+    var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.dataset.aba=a.id;b.id='aba-'+a.id;b.textContent=a.nome;
+    b.addEventListener('click',function(){irParaAba(a.id);});
+    $('abas').appendChild(b);
+  });
+  function marcarAba(){
+    [].forEach.call($('abas').querySelectorAll('button'),function(b){b.setAttribute('aria-selected', b.dataset.aba===abaAtual?'true':'false');});
+  }
+  function preencherSelect(){
+    var sel=$('tipo'), tipos=R.tiposDaAba(abaAtual);
+    sel.innerHTML='';
+    tipos.forEach(function(t){var o=document.createElement('option');o.value=t.id;o.textContent=t.nome;sel.appendChild(o);});
+    sel.value=tipoPorAba[abaAtual]||tipos[0].id;
+    $('tipo-wrap').classList.toggle('oculto', tipos.length<=1);
+  }
+  function folhaSemData(){
+    var p=ler();
+    if(p.length&&/^\d{2}\/\d{2}\/\d{4}$/.test(p[p.length-1]))p=p.slice(0,-1);
+    while(p.length&&p[p.length-1]==='')p.pop();
+    return p;
+  }
+  function sincronizarNomeSessao(){
+    // com a pilha do checklist na tela, o #editor fica escondido (e desatualizado): o nome vem das páginas da pilha
+    if(document.body.classList.contains('pilha-ativa')) return;
+    var t=R.tipo($('tipo').value);
+    if(!t||t.semNome) return;
+    var n=R.nomeDoPaciente(folhaSemData());
+    if(n===nomeSessao) return;
+    nomeSessao=n;
+    Object.keys(folhas).forEach(function(id){
+      if(R.tipo(id).semNome) return;
+      if(folhas[id]&&folhas[id].length) folhas[id]=R.aplicarNome(folhas[id], nomeSessao);
+    });
+  }
+  function salvarFolha(){
+    salvarPilha();
+    if(tipoAtual && !document.body.classList.contains('pilha-ativa')) folhas[tipoAtual]=folhaSemData();
+    sincronizarNomeSessao();
+  }
+  function mostrarFolha(id, resetar){
+    tipoAtual=id; tipoPorAba[abaAtual]=id;
+    $('page').classList.toggle('exame', R.dataNoRodape(id));
+    $('page').classList.toggle('sem-data', !R.temData(id));
+    $('data').textContent=R.temData(id)?R.dataHoje():'';
+    $('bposo').classList.toggle('oculto', id!=='receita');
+    mostrarChecklist();
+    var par=(!resetar&&folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id);
+    if(!R.tipo(id).semNome) par=R.aplicarNome(par, nomeSessao);
+    preencher(par);
+    focarDepoisDeNome();
+  }
+  function irParaAba(id){
+    if(id===abaAtual)return;
+    salvarFolha();
+    abaAtual=id; marcarAba(); preencherSelect();
+    mostrarFolha($('tipo').value,false);
+    atualizarPilhaAba();
+  }
+
+  function textoDoNo(n){
+    if(n.nodeType===3) return n.nodeValue;
+    if(n.nodeType!==1) return '';
+    if(n.tagName==='BR') return '\n';
+    var t='';
+    [].forEach.call(n.childNodes,function(c){ t+=textoDoNo(c); });
+    return t;
+  }
+  function textoPara(el){
+    var t=textoDoNo(el).replace(/\u00a0/g,' ').replace(/\s+$/,'');
+    if(t==='\n'||t==='\r') t='';
+    return ((el.dataset&&el.dataset.fmt)||'') + t;
+  }
+  function ler(){
+    var p=[];
+    [].forEach.call(ed.querySelectorAll('p'),function(el){p.push(textoPara(el));});
+    // normalizar maiúsculas na leitura
+    p=p.map(function(l){return R.up(l);});
+    while(p.length&&p[p.length-1]==='')p.pop();
+    if(R.temData($('tipo').value)){
+      p.push('');
+      p.push($('data').textContent);
+    }
+    return p;
+  }
+  function aplicarLPa(){
+    [].forEach.call(ed.querySelectorAll('span.lpa'),function(el){
+      el.parentNode.replaceChild(document.createTextNode(el.textContent),el);
+    });
+    [].forEach.call(ed.querySelectorAll('p'),function(p){
+      var raw=(p.textContent||'').replace(/\u00a0/g,' ');
+      if(!/\bLPA\b/i.test(raw)) return;
+      var s=R.up(raw), re=/\bLPa\b/g, last=0, m;
+      p.innerHTML='';
+      while((m=re.exec(s))){
+        if(m.index>last) p.appendChild(document.createTextNode(s.slice(last,m.index)));
+        var sp=document.createElement('span');sp.className='lpa';sp.textContent='LPa';
+        p.appendChild(sp);
+        last=m.index+3;
+      }
+      if(last<s.length) p.appendChild(document.createTextNode(s.slice(last)));
+    });
+  }
+  function aplicarEspacosEm(raiz, linhas, tipoId){
+    var ps=raiz.querySelectorAll('p');
+    var mg=R.margens(linhas,{tipo:tipoId}),sp=mg.depois;
+    [].forEach.call(ps,function(el,i){
+      var f=R.infoLinha(linhas[i]);
+      el.className=[sp[i]?'bloco':'', f.centro?'centro':'', f.sub?'sub':'', f.dest?'dest':'', f.quebra?'qpag':'', f.risco?'risco':'', f.texto.indexOf('\t')>=0?'tabs':''].filter(Boolean).join(' ');
+      el.style.marginTop=f.dataR?'72pt':(mg.antes[i]?(mg.antes[i]/20)+'pt':'');
+      el.style.marginBottom=f.risco?'5pt':(sp[i]?(sp[i]/20)+'pt':'');
+    });
+  }
+  function aplicarEspacos(){
+    var linhas=[];
+    [].forEach.call(ed.querySelectorAll('p'),function(el){linhas.push(textoPara(el));});
+    aplicarEspacosEm(ed, linhas, $('tipo').value);
+  }
+  function salvarCursor(){
+    var sel=getSelection();if(!sel.rangeCount)return null;
+    var r=sel.getRangeAt(0),n=r.startContainer,p=n.nodeType===1&&n.tagName==='P'?n:(n.parentElement&&n.parentElement.closest?n.parentElement.closest('p'):null);
+    if(!p||!ed.contains(p))return null;
+    var i=[].indexOf.call(ed.querySelectorAll('p'),p);
+    var pre=document.createRange();pre.selectNodeContents(p);pre.setEnd(r.startContainer,r.startOffset);
+    return{i:i,o:pre.toString().length};
+  }
+  function restaurarCursor(c){
+    if(!c)return;
+    var ps=ed.querySelectorAll('p');if(!ps.length)return;
+    var p=ps[Math.min(Math.max(c.i,0),ps.length-1)];
+    var walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT,null);
+    var n,acc=0,ok=false;
+    while((n=walker.nextNode())){
+      var len=n.nodeValue.length;
+      if(acc+len>=c.o){var r=document.createRange();r.setStart(n,Math.max(0,c.o-acc));r.collapse(true);var s=getSelection();s.removeAllRanges();s.addRange(r);ok=true;break;}
+      acc+=len;
+    }
+    if(!ok){var r=document.createRange();r.selectNodeContents(p);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);}
+  }
+  function focarDepoisDeNome(){
+    // t117: no celular a folha fica abaixo do checklist; focar sem rolar para a barra e as abas continuarem visíveis
+    ed.focus({preventScroll:true});
+    var p=ed.querySelector('p');if(!p)return;
+    var r=document.createRange();
+    if(p.firstChild&&p.firstChild.nodeType===3){r.setStart(p.firstChild,p.firstChild.nodeValue.length);r.collapse(true);}
+    else{r.selectNodeContents(p);r.collapse(false);}
+    var s=getSelection();s.removeAllRanges();s.addRange(r);
+  }
+  // cria <p> guardando as marcas de formatação (\u0001..\u0005, \uE007) em data-fmt
+  function criarParagrafo(l){
+    l=String(l==null?'':l);
+    var fmt='', m=/^[\u0001-\u0005\uE007\uE008]+/.exec(l);
+    if(m){ fmt=m[0]; l=l.slice(fmt.length); }
+    var p=document.createElement('p');
+    if(fmt) p.dataset.fmt=fmt;
+    var partes=l.split('\n');
+    partes.forEach(function(seg,k){
+      if(k>0) p.appendChild(document.createElement('br'));
+      if(seg!==''){
+        var linhasTab=seg.split('\t'), sub=fmt.indexOf('\u0003')>=0||fmt.indexOf('\u0001')>=0;
+        linhasTab.forEach(function(t,q){
+          if(q>0) p.appendChild(document.createTextNode('\t'));
+          if(t==='') return;
+          if(sub){ var u=document.createElement('span'); u.className='subw'; u.textContent=t; p.appendChild(u); }
+          else p.appendChild(document.createTextNode(t));
+        });
+      }
+    });
+    if(!p.childNodes.length || (p.childNodes.length===1 && p.firstChild.nodeName==='BR')) { if(!p.childNodes.length) p.appendChild(document.createElement('br')); }
+    else if(l==='') p.appendChild(document.createElement('br'));
+    return p;
+  }
+  function preencher(par){
+    travado=true;
+    ed.innerHTML='';
+    (par||[]).forEach(function(l){
+      ed.appendChild(criarParagrafo(l));
+    });
+    aplicarLPa();
+    aplicarEspacos();
+    travado=false;
+    sincronizarNomeSessao();
+    rotuloPosologia();
+  }
+  function carregarTipo(){ mostrarFolha($('tipo').value,true); }
+  function normalizar(){
+    if(travado)return;
+    travado=true;
+    var c=salvarCursor();
+    // transforma blocos estranhos em <p>
+    var filhos=[].slice.call(ed.childNodes), mudou=false;
+    filhos.forEach(function(n){
+      if(n.nodeType===3){
+        if(!(n.nodeValue||'').replace(/\s/g,''))return;
+        var p=document.createElement('p');p.textContent=n.nodeValue;ed.replaceChild(p,n);mudou=true;
+      }else if(n.nodeType===1&&n.tagName!=='P'){
+        var p=document.createElement('p');
+        p.innerHTML=n.innerHTML||'';
+        ed.replaceChild(p,n);mudou=true;
+      }
+    });
+    [].forEach.call(ed.querySelectorAll('b,i,u,span:not(.subw),font,strong,em,a'),function(el){
+      var t=document.createTextNode(el.textContent);el.parentNode.replaceChild(t,el);
+    });
+    var walker=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT,null),n;
+    while((n=walker.nextNode())){
+      var u=n.nodeValue.toUpperCase().replace(/^(NOME:|HD:|SOLICITO:)(?=\S)/,'$1 ');
+      if(u!==n.nodeValue)n.nodeValue=u;
+    }
+    if(!ed.querySelector('p')){var p=document.createElement('p');p.appendChild(document.createElement('br'));ed.appendChild(p);}
+    aplicarLPa();
+    aplicarEspacos();
+    if(c)restaurarCursor(c);
+    travado=false;
+    sincronizarNomeSessao();
+    rotuloPosologia();
+  }
+  function colarTexto(t){
+    t=String(t||'').replace(/\r\n?/g,'\n');
+    // receita: texto do sistema de prescrição vira a forma numérica padrão (NOME DOSE 0-0-1);
+    // a forma escrita (inclusive EM JEJUM) fica na memória da sessão para o botão "Posologia escrita".
+    var doSistema=false;
+    if($('tipo').value==='receita'){
+      var sis=ReceituarioNumerica.sistema(t);
+      if(sis){
+        ReceituarioNumerica.memorizar(memoriaPosologia, sis.itens, sis.linhas);
+        t=sis.linhas.join('\n'); doSistema=true;
+      }
+    }
+    t=t.toUpperCase();
+    ed.focus();
+    try{document.execCommand('insertText',false,t);}catch(e){
+      var sel=getSelection();if(sel.rangeCount){sel.deleteFromDocument();sel.getRangeAt(0).insertNode(document.createTextNode(t));}
+    }
+    normalizar();
+    // só nos receituários: lista numérica colada (ex.: LOSARTANA 50MG 1-0-1) já vira texto
+    if(!doSistema&&$('tipo').value==='receita'&&ReceituarioNumerica.contar(t)>0) formatarPosologia(true);
+  }
+  function rotuloPosologia(){
+    var b=$('bposo');
+    if(!b) return;
+    if($('tipo').value!=='receita'){ b.classList.add('oculto'); return; }
+    b.classList.remove('oculto');
+    var est=ReceituarioNumerica.estado(folhaSemData());
+    if(est==='escrita'){
+      b.textContent='Posologia numérica';
+      b.title='Passa a posologia escrita de volta para a forma numérica (LOSARTANA 50MG 1-0-1)';
+    }else{
+      b.textContent='Posologia escrita';
+      b.title='Passa a posologia numérica (LOSARTANA 50MG 1-0-1) para a forma escrita (TOMAR 01 COMPRIMIDO...)';
+    }
+  }
+  // Alterna entre forma numérica e escrita (mesma lógica do Transcritor): só na receita.
+  function formatarPosologia(auto){
+    if($('tipo').value!=='receita') return 0;
+    var r=ReceituarioNumerica.alternar(folhaSemData(),memoriaPosologia);
+    if(!r.convertidas){ if(!auto) msg('Nenhuma posologia para converter.'); rotuloPosologia(); return 0; }
+    preencher(r.linhas);
+    rotuloPosologia();
+    var ps=ed.querySelectorAll('p'),ult=null,i;
+    for(i=ps.length-1;i>=0;i--){ if(textoPara(ps[i])!==''){ult=ps[i];break;} }
+    if(ult){ ed.focus(); var rg=document.createRange(); rg.selectNodeContents(ult); rg.collapse(false); var s=getSelection(); s.removeAllRanges(); s.addRange(rg); }
+    if(r.destino==='numerica') msg(r.convertidas===1?'1 linha na forma numérica.':r.convertidas+' linhas na forma numérica.');
+    else msg(r.convertidas===1?'1 linha formatada.':r.convertidas+' linhas formatadas.');
+    return r.convertidas;
+  }
+  function msg(s){$('msg').textContent=s;setTimeout(function(){if($('msg').textContent===s)$('msg').textContent='';},3500);}
+
+  ed.addEventListener('input',function(){normalizar();});
+  ed.addEventListener('paste',function(e){
+    e.preventDefault();
+    var t=(e.clipboardData&&e.clipboardData.getData('text/plain'))||'';
+    colarTexto(t);
+  });
+  ed.addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&!e.shiftKey){
+      e.preventDefault();
+      document.execCommand('insertParagraph');
+      normalizar();
+    }
+  });
+
+    $('tipo').addEventListener('change',function(){
+    var novo=$('tipo').value; if(novo===tipoAtual)return;
+    if(abaChecklist() && pilhaTocada[abaAtual]){
+      // lista já usada: escolher no TIPO marca esse item na lista e o mostra na tela
+      salvarFolha();
+      selecionados[novo]=true;
+      marcarRecente(novo);
+      mostrarFolha(novo,false);
+      montarChecklist(); aoMudarChecklist();
+      return;
+    }
+    salvarFolha(); mostrarFolha(novo,false);
+  });
+  function limparTudo(){
+    nomeSessao='';
+    folhas={};
+    memoriaPosologia={};
+    selecionados={}; ordemMarcacao={};
+    medsOff={}; medsGuardados={}; pilhaTocada={};
+    montarChecklist();
+    desfazerPilha();
+    mostrarFolha(tipoAtual,true);
+    msg('Folha limpa.');
+  }
+
+
+  /* ---------- t101/t102: a lista à esquerda mostra os documentos marcados na tela principal ---------- */
+  // Na aba Exames e na aba Prescrições padrão, cada item marcado aparece na tela principal,
+  // um por página, na ordem padrão da lista. Com vários marcados aparecem todos em sequência.
+  var pilhaTocada = {};   // aba -> true depois que o usuário mexeu na lista (ou escolheu no TIPO)
+  var pilhaVazia = false; // tela principal em branco (lista mexida e nada marcado)
+  var pilhaIds = [];
+  function paginaVazia(){ return pilhaVazia; }
+  function lerEditor(root, tipoId, dataEl){
+    var p=[];
+    [].forEach.call(root.querySelectorAll('p'),function(el){p.push(textoPara(el));});
+    p=p.map(function(l){return R.up(l);});
+    while(p.length&&p[p.length-1]==='')p.pop();
+    if(R.temData(tipoId) && dataEl){ p.push(''); p.push(dataEl.textContent); }
+    return p;
+  }
+  function salvarPilha(){
+    if(!pilhaIds.length) return;
+    // nome do paciente: se mudou numa página, vale para as outras.
+    // A página alterada é a que tem um nome diferente do que estava guardado para ela (e não a primeira diferente do nome da sessão).
+    var mudou=null, atual=[];
+    [].forEach.call($('pilha').querySelectorAll('.page'),function(pg){
+      var id=pg.dataset.tipo, e=pg.querySelector('.editor-pilha');
+      var p=lerEditor(e, id, null);
+      var antes=pg.dataset.nomeAntes;
+      var n=R.tipo(id).semNome?null:R.nomeDoPaciente(p);
+      atual.push({pg:pg,id:id,n:n,p:p});
+      if(n!==null && antes!==undefined && n!==antes && mudou===null) mudou={n:n,id:id};
+    });
+    atual.forEach(function(x){ folhas[x.id]=x.p; if(x.n!==null) x.pg.dataset.nomeAntes=x.n; });
+    if(mudou){
+      nomeSessao=mudou.n;
+      [].forEach.call($('pilha').querySelectorAll('.page'),function(pg){
+        var id=pg.dataset.tipo; if(id===mudou.id || R.tipo(id).semNome) return;
+        var e=pg.querySelector('.editor-pilha'), c=cursorEm(e);
+        [].forEach.call(e.querySelectorAll('p'),function(p){
+          if(/^NOME\s*:/.test(p.textContent||'')){
+            var fmt=p.dataset.fmt||'';
+            var np=criarParagrafo(fmt+(nomeSessao?'NOME: '+R.up(nomeSessao):'NOME: '));
+            p.parentNode.replaceChild(np,p);
+          }
+        });
+        if(c)porCursorEm(e,c);
+      });
+      Object.keys(folhas).forEach(function(id){
+        if(id===mudou.id || R.tipo(id).semNome) return;
+        if(folhas[id]&&folhas[id].length) folhas[id]=R.aplicarNome(folhas[id], nomeSessao);
+      });
+      [].forEach.call($('pilha').querySelectorAll('.page'),function(pg){ if(pg.dataset.nomeAntes!==undefined) pg.dataset.nomeAntes=nomeSessao; });
+    }
+  }
+  // posição do cursor dentro de um editor (índice do parágrafo + deslocamento em caracteres)
+  function cursorEm(root){
+    var sel=getSelection();if(!sel.rangeCount)return null;
+    var r=sel.getRangeAt(0),n=r.startContainer,p=n.nodeType===1&&n.tagName==='P'?n:(n.parentElement&&n.parentElement.closest?n.parentElement.closest('p'):null);
+    if(!p||!root.contains(p))return null;
+    var pre=document.createRange();pre.selectNodeContents(p);pre.setEnd(r.startContainer,r.startOffset);
+    return {i:[].indexOf.call(root.querySelectorAll('p'),p), o:pre.toString().length};
+  }
+  function porCursorEm(root,c){
+    if(!c)return;
+    var ps=root.querySelectorAll('p');if(!ps.length)return;
+    var p=ps[Math.min(Math.max(c.i,0),ps.length-1)], sel=getSelection(), walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT,null), n, acc=0;
+    while((n=walker.nextNode())){
+      var len=n.nodeValue.length;
+      if(acc+len>=c.o){var r=document.createRange();r.setStart(n,Math.max(0,c.o-acc));r.collapse(true);sel.removeAllRanges();sel.addRange(r);return;}
+      acc+=len;
+    }
+    var r2=document.createRange();r2.selectNodeContents(p);r2.collapse(false);sel.removeAllRanges();sel.addRange(r2);
+  }
+  function normalizarEm(root){
+    if(travado)return;
+    travado=true;
+    var c=cursorEm(root);
+    var filhos=[].slice.call(root.childNodes);
+    filhos.forEach(function(n){
+      if(n.nodeType===3){
+        if(!(n.nodeValue||'').replace(/\s/g,''))return;
+        var p=document.createElement('p');p.textContent=n.nodeValue;root.replaceChild(p,n);
+      }else if(n.nodeType===1&&n.tagName!=='P'){
+        var p=document.createElement('p'); p.innerHTML=n.innerHTML||''; root.replaceChild(p,n);
+      }
+    });
+    [].forEach.call(root.querySelectorAll('b,i,u,span:not(.subw),font,strong,em,a'),function(el){
+      var t=document.createTextNode(el.textContent);el.parentNode.replaceChild(t,el);
+    });
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n;
+    while((n=walker.nextNode())){
+      var u=n.nodeValue.toUpperCase().replace(/^(NOME:|HD:|SOLICITO:)(?=\S)/,'$1 ');
+      if(u!==n.nodeValue)n.nodeValue=u;
+    }
+    if(!root.querySelector('p')){var p=document.createElement('p');p.appendChild(document.createElement('br'));root.appendChild(p);}
+    var id=root.closest('.page').dataset.tipo, linhas=[];
+    [].forEach.call(root.querySelectorAll('p'),function(el){linhas.push(textoPara(el));});
+    aplicarEspacosEm(root, linhas, id);
+    aplicarLPaEm(root);
+    if(c)porCursorEm(root,c);
+    travado=false;
+  }
+  function criarPaginaPilha(id, branco){
+    var hdr=$('page').querySelector('.hdr');
+    var pg=document.createElement('div'); pg.className='page'+(R.dataNoRodape(id)?' exame':'')+(R.temData(id)?'':' sem-data');
+    pg.dataset.tipo=id;
+    pg.appendChild(hdr.cloneNode(true));
+    var e=document.createElement('div'); e.className='editor-pilha';
+    e.contentEditable=branco?'false':'true'; e.spellcheck=false; e.setAttribute('role','textbox');
+    e.setAttribute('aria-label', branco?'Folha em branco':R.tipo(id).nome);
+    var par=[], data='';
+    if(!branco){
+      par=(folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id);
+      if(!R.tipo(id).semNome) par=R.aplicarNome(par, nomeSessao);
+      while(par.length&&par[par.length-1]==='')par.pop();
+      if(R.temData(id)){ data=$('data').textContent||R.dataHoje(); }
+    }
+    if(!par.length) par=[''];
+    par.forEach(function(l){ e.appendChild(criarParagrafo(l)); });
+    aplicarEspacosEm(e, par, id);
+    if(!branco){
+      e.addEventListener('input',function(){ normalizarEm(e); salvarPilha(); });
+      e.addEventListener('paste',function(ev){
+        ev.preventDefault();
+        var t=((ev.clipboardData&&ev.clipboardData.getData('text/plain'))||'').replace(/\r\n?/g,'\n').toUpperCase();
+        e.focus();
+        try{document.execCommand('insertText',false,t);}catch(err){}
+        normalizarEm(e); salvarPilha();
+      });
+      e.addEventListener('keydown',function(ev){
+        if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); document.execCommand('insertParagraph'); normalizarEm(e); }
+      });
+    }
+    if(!branco && !R.tipo(id).semNome) pg.dataset.nomeAntes=R.nomeDoPaciente(par);
+    pg.appendChild(e);
+    var d=document.createElement('p'); d.className='data-pilha'; d.textContent=data;
+    pg.appendChild(d);
+    aplicarLPaEm(e);
+    return pg;
+  }
+  function renderPilha(){
+    var box=$('pilha'); box.innerHTML='';
+    pilhaIds.forEach(function(id){ box.appendChild(criarPaginaPilha(id,false)); });
+    document.body.classList.add('pilha-ativa'); pilhaVazia=false;
+    if(pilhaIds.length===1 && $('tipo').value!==pilhaIds[0]){
+      // um só marcado: o TIPO acompanha o que está na tela
+      salvarPilha();
+      $('tipo').value=pilhaIds[0]; tipoAtual=pilhaIds[0]; tipoPorAba[abaAtual]=pilhaIds[0];
+      $('page').classList.toggle('exame', R.dataNoRodape(pilhaIds[0]));
+      $('page').classList.toggle('sem-data', !R.temData(pilhaIds[0]));
+      preencher((folhas[pilhaIds[0]]&&folhas[pilhaIds[0]].length)?folhas[pilhaIds[0]]:R.estrutura(pilhaIds[0]));
+      mostrarMedicamentos();
+    }
+  }
+  function mostrarVazio(){
+    salvarFolha();
+    var box=$('pilha'); box.innerHTML='';
+    box.appendChild(criarPaginaPilha(tiposExames()[0].id,true));
+    document.body.classList.add('pilha-ativa'); pilhaIds=[]; pilhaVazia=true;
+  }
+  function desfazerPilha(){
+    $('pilha').innerHTML=''; pilhaIds=[]; pilhaVazia=false;
+    document.body.classList.remove('pilha-ativa');
+  }
+  function aoMudarChecklist(){
+    if(!abaChecklist()) return;
+    salvarFolha(); // guarda a folha que estava na tela (ex.: HD editado) antes de montar a pilha
+    pilhaTocada[abaAtual]=true;
+    var ids=examesSelecionados();
+    if(ids.length){ pilhaIds=ids; renderPilha(); }
+    else mostrarVazio();
+    mostrarMedicamentos();
+  }
+  function atualizarPilhaAba(){
+    // troca de aba: a pilha só existe nas abas com lista e, se a lista já foi mexida, segue a seleção
+    salvarPilha();
+    if(abaChecklist() && pilhaTocada[abaAtual]){
+      var ids=examesSelecionados();
+      if(ids.length){ pilhaIds=ids; renderPilha(); } else mostrarVazio();
+    } else desfazerPilha();
+  }
+  function mostrarNaTela(id){
+    var pg=$('pilha').querySelector('.page[data-tipo="'+id+'"]');
+    if(!pg || !document.body.classList.contains('pilha-ativa')) return;
+    var r=pg.getBoundingClientRect();
+    if(r.top<0 || r.top>window.innerHeight-120){
+      // leva a página até logo abaixo da barra superior (que rola junto com a página)
+      var topo=r.top+window.scrollY-(document.querySelector('.stage').getBoundingClientRect().top+window.scrollY)+16;
+      window.scrollTo({top:Math.max(0,topo),behavior:'smooth'});
+    }
+    [].forEach.call($('pilha').querySelectorAll('.page.destaque'),function(x){x.classList.remove('destaque');});
+    pg.classList.remove('destaque'); void pg.offsetWidth; pg.classList.add('destaque');
+    setTimeout(function(){ pg.classList.remove('destaque'); },1600);
+  }
+  function pilhaVisivelIds(){ return document.body.classList.contains('pilha-ativa') ? pilhaIds.slice() : []; }
+
+  /* ---------- t94: checklist de exames (imprimir/baixar selecionados) ---------- */
+  var selecionados = {};
+  function abaChecklist(){ return abaAtual==='exames'||abaAtual==='prescricoes'; }
+  function tiposExames(){ return R.tiposDaAba(abaChecklist()?abaAtual:'exames'); }
+  function montarChecklist(){
+    var presc=abaAtual==='prescricoes';
+    $('chk-titulo').textContent=presc?'Prescrições padrão':'Checklist de exames';
+    $('chk-recolher-titulo').textContent=$('chk-titulo').textContent;
+    $('chk-dica').textContent=presc?'Marque as prescrições e imprima ou baixe todas de uma vez (uma por página).':'Marque os exames e imprima ou baixe todos de uma vez (um por página).';
+    var box=$('lista-check'); box.innerHTML='';
+    tiposExames().forEach(function(tp){
+      var lb=document.createElement('label');
+      var cb=document.createElement('input'); cb.type='checkbox'; cb.value=tp.id; cb.checked=!!selecionados[tp.id];
+      cb.addEventListener('change',function(){ selecionados[tp.id]=cb.checked; if(cb.checked) marcarRecente(tp.id); atualizarTodos(); aoMudarChecklist(); });
+      // t106: clicar no nome marca o item (se ainda não estiver) e leva a tela até ele; não desmarca (desmarcar é pelo checkbox)
+      var sp=document.createElement('span'); sp.className='nome-item'; sp.textContent=tp.nome;
+      lb.addEventListener('click',function(ev){
+        if(ev.target===cb) return; // checkbox continua marcando/desmarcando
+        ev.preventDefault();
+        // t113: clicar no nome leva o item para o topo (mesmo se já estava marcado) e a tela rola até o topo
+        if(!selecionados[tp.id]){ selecionados[tp.id]=true; cb.checked=true; }
+        marcarRecente(tp.id);
+        atualizarTodos(); aoMudarChecklist();
+        window.scrollTo({top:0,behavior:'smooth'});
+      });
+      lb.appendChild(cb); lb.appendChild(sp);
+      box.appendChild(lb);
+    });
+    atualizarTodos();
+  }
+  function atualizarTodos(){
+    var ids=tiposExames().map(function(x){return x.id;});
+    var n=ids.filter(function(id){return selecionados[id];}).length;
+    $('chk-todos').checked = n===ids.length;
+    $('chk-todos').indeterminate = n>0 && n<ids.length;
+  }
+  $('chk-todos').addEventListener('change',function(){
+    var v=this.checked;
+    tiposExames().forEach(function(tp){ selecionados[tp.id]=v; });
+    ordemMarcacao[abaAtual]=[]; // t113: "Todos" mantém a ordem padrão da lista
+    montarChecklist();
+    aoMudarChecklist();
+  });
+  function mostrarChecklist(){ $('checklist').classList.toggle('oculto', !abaChecklist()); montarChecklist(); mostrarMedicamentos(); }
+  function folhaDoExame(id){
+    salvarFolha();
+    var par=(folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id);
+    if(!R.tipo(id).semNome) par=R.aplicarNome(par, nomeSessao);
+    while(par.length&&par[par.length-1]==='')par.pop();
+    if(R.temData(id)){ par.push(''); par.push($('data').textContent||R.dataHoje()); }
+    return par;
+  }
+  // t113: ordem de exibição = do último marcado para o mais antigo. "Todos" volta à ordem padrão da lista.
+  var ordemMarcacao = {}; // aba -> [ids] do mais recente para o mais antigo
+  function marcarRecente(id){
+    var l=(ordemMarcacao[abaAtual]||[]).filter(function(x){return x!==id;});
+    l.unshift(id);
+    ordemMarcacao[abaAtual]=l;
+  }
+  function examesSelecionados(){
+    var padrao=tiposExames().map(function(x){return x.id;}).filter(function(id){return selecionados[id];});
+    var rec=(ordemMarcacao[abaAtual]||[]).filter(function(id){return padrao.indexOf(id)!==-1;});
+    padrao.forEach(function(id){ if(rec.indexOf(id)===-1) rec.push(id); });
+    return rec;
+  }
+  /* ---------- medicamentos da prescrição oral (ligar/desligar) ---------- */
+  // Cada medicamento é um bloco: a linha "-MEDICAMENTO..." e as linhas seguintes até o próximo
+  // medicamento (ou até a linha CONGONHAL). Blocos desligados ficam guardados (com edições) na sessão.
+  var medsOff = {};      // id do tipo -> { id do medicamento: true }
+  var medsGuardados = {}; // id do tipo -> { id do medicamento: [linhas] }
+  function tipoComMeds(id){ var t=R.tipo(id); return t && t.medicamentos ? t : null; }
+  function inicioBloco(par, m){
+    for(var i=0;i<par.length;i++) if(R.semMarcas(par[i]).toUpperCase().indexOf(m.inicio)===0) return i;
+    return -1;
+  }
+  function fimDosBlocos(par, meds){
+    for(var i=0;i<par.length;i++) if(/^CONGONHAL,/.test(R.semMarcas(par[i]))) return i;
+    return par.length;
+  }
+  function desligarMed(par, tipoId, medId){
+    var t=tipoComMeds(tipoId), k=-1, i;
+    t.medicamentos.forEach(function(m,j){ if(m.id===medId) k=j; });
+    var ini=inicioBloco(par,t.medicamentos[k]); if(ini<0) return par;
+    var fim=fimDosBlocos(par,t.medicamentos);
+    for(var j=k+1;j<t.medicamentos.length;j++){ var q=inicioBloco(par,t.medicamentos[j]); if(q>ini){ fim=q; break; } }
+    // o bloco inclui a linha em branco que o separa do seguinte
+    var bloco=par.slice(ini,fim);
+    medsGuardados[tipoId]=medsGuardados[tipoId]||{};
+    medsGuardados[tipoId][medId]=bloco;
+    return par.slice(0,ini).concat(par.slice(fim));
+  }
+  function ligarMed(par, tipoId, medId){
+    var t=tipoComMeds(tipoId), k=-1;
+    t.medicamentos.forEach(function(m,j){ if(m.id===medId) k=j; });
+    var bloco=(medsGuardados[tipoId]||{})[medId];
+    if(!bloco){
+      // bloco padrão do modelo
+      var padrao=R.estrutura(tipoId);
+      var ini=inicioBloco(padrao,t.medicamentos[k]); if(ini<0) return par;
+      var fim=fimDosBlocos(padrao,t.medicamentos);
+      for(var j=k+1;j<t.medicamentos.length;j++){ var q=inicioBloco(padrao,t.medicamentos[j]); if(q>ini){ fim=q; break; } }
+      bloco=padrao.slice(ini,fim);
+    }
+    // posição: antes do próximo medicamento ligado que vem depois; senão antes de CONGONHAL
+    var pos=-1;
+    for(var j2=k+1;j2<t.medicamentos.length&&pos<0;j2++){ var q2=inicioBloco(par,t.medicamentos[j2]); if(q2>=0) pos=q2; }
+    if(pos<0) pos=fimDosBlocos(par,t.medicamentos);
+    // se o bloco anterior termina sem linha em branco e o bloco guardado não começa com branco, ok
+    return par.slice(0,pos).concat(bloco, par.slice(pos));
+  }
+  function alternarMed(medId, ligado){
+    var id=tipoMedicamentos(); if(!tipoComMeds(id)) return;
+    var ep=editorDaPilha(id);
+    var par=ep?lerEditor(ep,id,null):folhaSemData();
+    medsOff[id]=medsOff[id]||{};
+    if(ligado){ if(medsOff[id][medId]){ par=ligarMed(par,id,medId); delete medsOff[id][medId]; } }
+    else { if(!medsOff[id][medId]){ par=desligarMed(par,id,medId); medsOff[id][medId]=true; } }
+    folhas[id]=par;
+    if(ep){ var pg=ep.closest('.page'); var novo=criarPaginaPilha(id,false); pg.parentNode.replaceChild(novo,pg); }
+    else preencher(par);
+  }
+  function editorDaPilha(id){
+    if(!pilhaVisivelIds().length) return null;
+    var pg=$('pilha').querySelector('.page[data-tipo="'+id+'"]');
+    return pg?pg.querySelector('.editor-pilha'):null;
+  }
+  // tipo cujos medicamentos aparecem na lista: o da tela (TIPO) ou, se a pilha está ativa, o marcado que tem medicamentos
+  function tipoMedicamentos(){
+    var ids=pilhaVisivelIds();
+    if(document.body.classList.contains('pilha-ativa')){
+      for(var i=0;i<ids.length;i++) if(tipoComMeds(ids[i])) return ids[i];
+      return null;
+    }
+    return $('tipo').value;
+  }
+  function mostrarMedicamentos(){
+    var box=$('medicamentos'), t=tipoComMeds(tipoMedicamentos());
+    box.classList.toggle('oculto', !t);
+    if(!t) return;
+    var lista=$('lista-med'); lista.innerHTML='';
+    var off=medsOff[t.id]||{};
+    t.medicamentos.forEach(function(m){
+      var lb=document.createElement('label');
+      var cb=document.createElement('input'); cb.type='checkbox'; cb.value=m.id; cb.checked=!off[m.id]; cb.dataset.med=m.id;
+      cb.addEventListener('change',function(){ alternarMed(m.id, cb.checked); });
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(m.nome));
+      lista.appendChild(lb);
+    });
+  }
+
+  function montarImpressao(ids){
+    var box=$('impressao'); box.innerHTML='';
+    var hdr=$('page').querySelector('.hdr');
+    ids.forEach(function(id){
+      var par=folhaDoExame(id);
+      var data='';
+      if(par.length&&R.ehData(par[par.length-1])){ data=par[par.length-1]; par=par.slice(0,-1); while(par.length&&par[par.length-1]==='')par.pop(); }
+      var pg=document.createElement('div'); pg.className='page exame';
+      pg.appendChild(hdr.cloneNode(true));
+      var e=document.createElement('div'); e.className='editor-imp';
+      e.id=''; e.setAttribute('data-editor','1');
+      par.forEach(function(l){ e.appendChild(criarParagrafo(l)); });
+      aplicarEspacosEm(e, par, id);
+      // mesmo estilo do #editor
+      e.style.cssText=getComputedStyle(ed).cssText ? '' : '';
+      pg.appendChild(e);
+      var d=document.createElement('p'); d.className='data-imp'; d.textContent=data;
+      pg.appendChild(d);
+      box.appendChild(pg);
+    });
+    aplicarLPaEm(box);
+  }
+  function aplicarLPaEm(root){
+    [].forEach.call(root.querySelectorAll('p'),function(p){
+      var raw=(p.textContent||'');
+      if(!/\bLPA\b/i.test(raw)) return;
+      var s=R.up(raw), re=/\bLPa\b/g, last=0, m;
+      p.innerHTML='';
+      while((m=re.exec(s))){
+        if(m.index>last) p.appendChild(document.createTextNode(s.slice(last,m.index)));
+        var sp=document.createElement('span'); sp.className='lpa'; sp.textContent='LPa';
+        p.appendChild(sp); last=m.index+3;
+      }
+      if(last<s.length) p.appendChild(document.createTextNode(s.slice(last)));
+    });
+  }
+  function imprimirSelecionados(){
+    var ids=examesSelecionados();
+    if(!ids.length){ msg('Marque pelo menos um exame.'); return 0; }
+    montarImpressao(ids);
+    document.body.classList.add('imprimindo-varios');
+    window.print();
+    return ids.length;
+  }
+  window.addEventListener('afterprint',function(){ document.body.classList.remove('imprimindo-varios'); });
+  $('bimp-sel').addEventListener('click',imprimirSelecionados);
+
+  /* ---------- t97: salvar .docx numa pasta escolhida ---------- */
+  var pastaHandle=null;
+  var IDB_NOME='padrao-softclyn-config', IDB_STORE='config';
+  function idbAbrir(){
+    return new Promise(function(res,rej){
+      if(!window.indexedDB) return rej(new Error('sem indexedDB'));
+      var r=indexedDB.open(IDB_NOME,1);
+      r.onupgradeneeded=function(){ r.result.createObjectStore(IDB_STORE); };
+      r.onsuccess=function(){ res(r.result); };
+      r.onerror=function(){ rej(r.error); };
+    });
+  }
+  function idbSet(k,v){
+    return idbAbrir().then(function(db){ return new Promise(function(res,rej){
+      var tx=db.transaction(IDB_STORE,'readwrite'); tx.objectStore(IDB_STORE).put(v,k);
+      tx.oncomplete=function(){res();}; tx.onerror=function(){rej(tx.error);};
+    }); });
+  }
+  function idbGet(k){
+    return idbAbrir().then(function(db){ return new Promise(function(res,rej){
+      var tx=db.transaction(IDB_STORE,'readonly'); var rq=tx.objectStore(IDB_STORE).get(k);
+      rq.onsuccess=function(){res(rq.result);}; rq.onerror=function(){rej(rq.error);};
+    }); });
+  }
+  function mostrarPasta(){
+    $('pasta-nome').textContent = pastaHandle ? 'Pasta: ' + pastaHandle.name : '';
+    $('bpasta').textContent = pastaHandle ? 'Trocar pasta' : 'Escolher pasta';
+  }
+  function suportaPasta(){ return typeof window.showDirectoryPicker==='function'; }
+  async function escolherPasta(){
+    if(!suportaPasta()){ msg('Este navegador não permite escolher pasta; o arquivo será baixado normalmente.'); return null; }
+    try{
+      var h=await window.showDirectoryPicker({mode:'readwrite',id:'documentos-pasta'});
+      pastaHandle=h;
+      try{ await idbSet('pasta',h); }catch(e){}
+      mostrarPasta();
+      msg('Pasta escolhida: '+h.name);
+      return h;
+    }catch(e){
+      if(!e||e.name!=='AbortError') msg('Não foi possível usar a pasta; o arquivo será baixado normalmente.');
+      return null;
+    }
+  }
+  $('bpasta').addEventListener('click',escolherPasta);
+  function carregarPastaSalva(){
+    if(!suportaPasta()){ $('pasta-wrap').style.display='none'; return; }
+    idbGet('pasta').then(function(h){ if(h&&h.kind==='directory'){ pastaHandle=h; mostrarPasta(); } }).catch(function(){});
+  }
+  async function permissaoPasta(h){
+    var opt={mode:'readwrite'};
+    try{
+      if(h.queryPermission && (await h.queryPermission(opt))==='granted') return true;
+      if(h.requestPermission) return (await h.requestPermission(opt))==='granted';
+    }catch(e){}
+    return false;
+  }
+  async function existeArquivo(dir,nome){
+    try{ await dir.getFileHandle(nome,{create:false}); return true; }catch(e){ return false; }
+  }
+  async function nomeLivre(dir,nome){
+    if(!(await existeArquivo(dir,nome))) return nome;
+    var base=nome.replace(/\.docx$/i,''), n=2, cand;
+    do{ cand=base+' ('+n+').docx'; n++; }while(await existeArquivo(dir,cand));
+    return cand;
+  }
+  function baixarNormal(u,nome){
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+    a.download=nome;
+    document.body.appendChild(a);a.click();a.remove();
+  }
+  async function salvarDocx(u,nome){
+    if(pastaHandle && suportaPasta()){
+      if(await permissaoPasta(pastaHandle)){
+        try{
+          var livre=await nomeLivre(pastaHandle,nome);
+          var fh=await pastaHandle.getFileHandle(livre,{create:true});
+          var w=await fh.createWritable();
+          await w.write(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+          await w.close();
+          msg('Salvo em '+pastaHandle.name+': '+livre);
+          return {modo:'pasta',nome:livre};
+        }catch(e){ /* cai no download normal */ }
+      }
+    }
+    baixarNormal(u,nome);
+    msg('Arquivo gerado.');
+    return {modo:'download',nome:nome};
+  }
+  function nomeSelecionados(ids){
+    var d=($('data').textContent||R.dataHoje()).replace(/\//g,'-');
+    return (abaAtual==='prescricoes'?'prescricoes-selecionadas-':'exames-selecionados-')+d+'.docx';
+  }
+  async function baixarSelecionados(){
+    var ids=examesSelecionados();
+    if(!ids.length){ msg('Marque pelo menos um exame.'); return null; }
+    var docs=ids.map(function(id){ return {par:folhaDoExame(id),tipo:id}; });
+    var u=R.docxVarios(docs,ASSETS);
+    return salvarDocx(u,nomeSelecionados(ids));
+  }
+  $('bdl-sel').addEventListener('click',function(){ baixarSelecionados(); });
+
+  $('blimpar').addEventListener('click',limparTudo);
+  $('bposo').addEventListener('click',function(){formatarPosologia(false);});
+  // o que os botões principais usam: a pilha de marcados (uma página por documento) ou a folha única
+  function docsPrincipais(){
+    salvarFolha();
+    if(document.body.classList.contains('pilha-ativa')){
+      var ids=pilhaIds.slice();
+      if(!ids.length) return [];
+      return ids.map(function(id){ return {par:folhaDoExame(id),tipo:id}; });
+    }
+    return [{par:ler(),tipo:$('tipo').value}];
+  }
+  // t123: Copiar para o Softclyn. Padrão = só text/plain (sem fonte, tamanho nem estilo). Alternativa = HTML mínimo (<p>/<br>) + text/plain.
+  function copiarTexto(plain,html,aviso){
+    function fb(){
+      // alternativa: textarea + execCommand('copy') (só texto puro; o HTML mínimo não passa por aqui)
+      var x=document.createElement('textarea');x.value=plain;x.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+      document.body.appendChild(x);var ok=false;
+      try{x.focus({preventScroll:true});x.select();x.setSelectionRange(0,plain.length);ok=document.execCommand('copy');}catch(e){ok=false;}
+      document.body.removeChild(x);
+      msg(ok?aviso:'Não foi possível copiar.');
+    }
+    if(html!==null&&window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){
+      navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})]).then(function(){msg(aviso);},fb);
+    }else if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){
+      navigator.clipboard.writeText(plain).then(function(){msg(aviso);},fb);
+    }else fb();
+  }
+  function copiarSoftclyn(modoHtml){
+    var docs=docsPrincipais();
+    if(!docs.length){ msg('Marque pelo menos um item na lista.'); return; }
+    var par=docs[0].par,opts={tipo:docs[0].tipo};
+    copiarTexto(R.textoPuro(par,opts), modoHtml?R.htmlSimples(par,opts):null, modoHtml?'Copiado (HTML simples). Cole no Softclyn.':'Copiado. Cole no Softclyn.');
+  }
+  $('bcopy').addEventListener('click',function(){copiarSoftclyn(false);});
+  $('bcopyhtml').addEventListener('click',function(){copiarSoftclyn(true);});
+  function nomeDocx(){
+    return R.nomeArquivo(ler(),$('tipo').value,$('data').textContent||R.dataHoje());
+  }
+  $('bdocx').addEventListener('click',function(){
+    var docs=docsPrincipais();
+    if(!docs.length){ msg('Marque pelo menos um item na lista.'); return; }
+    if(docs.length>1){ salvarDocx(R.docxVarios(docs,ASSETS), nomeSelecionados(docs.map(function(d){return d.tipo;}))); return; }
+    var u=R.docx(docs[0].par,ASSETS,{tipo:docs[0].tipo});
+    salvarDocx(u, R.nomeArquivo(docs[0].par,docs[0].tipo,$('data').textContent||R.dataHoje()));
+  });
+  window.addEventListener('beforeprint',function(){
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+    var s=getSelection();if(s&&s.removeAllRanges)s.removeAllRanges();
+  });
+  $('bprint').addEventListener('click',function(){
+    if(document.body.classList.contains('pilha-ativa') && !pilhaIds.length){ msg('Marque pelo menos um item na lista.'); return; }
+    window.print();
+  });
+
+  window.ReceituarioUI={
+    ler:ler,
+    preencher:function(par){preencher(par);},
+    carregarTipo:carregarTipo,
+    setAba:function(id){if(id!==abaAtual)irParaAba(id);else{marcarAba();preencherSelect();mostrarFolha($('tipo').value,false);atualizarPilhaAba();}},
+    setTipo:function(id){
+      var a=R.abaDoTipo(id);
+      if(a.id!==abaAtual){salvarFolha();abaAtual=a.id;marcarAba();preencherSelect();}
+      $('tipo').value=id; mostrarFolha(id,true);
+      if(abaChecklist() && pilhaTocada[abaAtual] && !selecionados[id]){ selecionados[id]=true; marcarRecente(id); montarChecklist(); }
+      atualizarPilhaAba();
+    },
+    colar:colarTexto,
+    focarNome:focarDepoisDeNome,
+    docxB64:function(){
+      var u=R.docx(ler(),ASSETS,{tipo:$('tipo').value}),s='',i;for(i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);
+      return btoa(s);
+    },
+    nomeArquivo:nomeDocx,
+    examesSelecionados:examesSelecionados,
+    imprimirSelecionados:imprimirSelecionados,
+    baixarSelecionados:baixarSelecionados,
+    folhaDoExame:folhaDoExame,
+    nomeSessao:function(){return nomeSessao;},
+    limpar:limparTudo,
+    formatarPosologia:function(){return formatarPosologia(false);},
+    estadoPosologia:function(){return $('tipo').value==='receita'?ReceituarioNumerica.estado(folhaSemData()):'';},
+    rotuloPosologia:function(){return $('bposo').textContent;}
+  };
+
+  montarChecklist();
+  carregarPastaSalva();
+  marcarAba(); preencherSelect(); mostrarFolha($('tipo').value,false);
+})();
+</script>
+<script>
+  /* ---------- t117: celular (≤ 768px) — folha A4 reduzida para caber na largura; checklist recolhível ---------- */
+  var mqCelular=window.matchMedia('(max-width:768px)');
+  function larguraA4(){ var d=document.createElement('div'); d.style.cssText='position:absolute;visibility:hidden;width:210mm'; document.body.appendChild(d); var w=d.getBoundingClientRect().width; d.parentNode.removeChild(d); return w; }
+  var A4PX=null;
+  function ajustarEscalaFolha(){
+    if(!mqCelular.matches){ document.documentElement.style.removeProperty('--esc-folha'); return; }
+    if(!A4PX) A4PX=larguraA4();
+    var st=document.querySelector('.stage'), cs=getComputedStyle(st);
+    var disp=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    var e=Math.min(1, disp/A4PX);
+    document.documentElement.style.setProperty('--esc-folha', String(Math.floor(e*1000)/1000));
+  }
+  window.addEventListener('resize',ajustarEscalaFolha);
+  window.addEventListener('orientationchange',function(){ setTimeout(ajustarEscalaFolha,200); });
+  if(mqCelular.addEventListener) mqCelular.addEventListener('change',ajustarEscalaFolha);
+  document.getElementById('chk-recolher').addEventListener('click',function(){
+    var r=document.getElementById('checklist').classList.toggle('recolhido');
+    this.setAttribute('aria-expanded', r?'false':'true');
+    document.getElementById('chk-seta').textContent=r?'▼ abrir':'▲ recolher';
+    ajustarEscalaFolha();
+  });
+  ajustarEscalaFolha();
+window.ReceituarioUI&&(window.ReceituarioUI.ajustarEscalaFolha=ajustarEscalaFolha);
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(function(){});
+}
+</script>
+</body>
+</html>

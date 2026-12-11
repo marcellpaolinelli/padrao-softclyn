@@ -1,0 +1,1347 @@
+#!/usr/bin/env node
+'use strict';
+const http = require('http');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const TR = require('../src/transcritor-logica.js');
+
+const PORT = 9333;
+const SITE_PORT = 8765;
+const OUT = '/tmp/docx-out';
+const SITE_DIR = path.join(__dirname, '..');
+const SITE = 'http://127.0.0.1:' + SITE_PORT + '/documentos/';
+const DIR = '/tmp/chrome-rec-' + Date.now();
+fs.mkdirSync('/tmp/dcs-previas',{recursive:true});
+fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(DIR, { recursive: true });
+const siteState = { indexOverride: null };
+
+function contentType(f) {
+  const ext = path.extname(f).toLowerCase();
+  return ({
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.json': 'application/manifest+json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.css': 'text/css; charset=utf-8'
+  })[ext] || 'application/octet-stream';
+}
+
+function startSiteServer() {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      try {
+        const u = new URL(req.url, 'http://127.0.0.1');
+        let pathname = decodeURIComponent(u.pathname);
+        if (pathname === '/documentos') pathname = '/documentos/';
+        if (pathname === '/documentos/') pathname = '/documentos/index.html';
+        if (!pathname.startsWith('/documentos/')) { res.writeHead(404); res.end(); return; }
+        const rel = pathname.slice('/documentos/'.length);
+        const file = path.resolve(SITE_DIR, rel);
+        if (file !== SITE_DIR && !file.startsWith(SITE_DIR + path.sep)) { res.writeHead(403); res.end(); return; }
+        if (rel === 'index.html' && siteState.indexOverride != null) {
+          const body = siteState.indexOverride;
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(body);
+          return;
+        }
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': contentType(file), 'Cache-Control': 'no-store' });
+        fs.createReadStream(file).pipe(res);
+      } catch (e) {
+        res.writeHead(500); res.end();
+      }
+    });
+    srv.listen(SITE_PORT, '127.0.0.1', () => resolve(srv));
+    srv.on('error', reject);
+  });
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function get(url) {
+  return new Promise((res, rej) => {
+    http.get(url, r => {
+      let b = ''; r.on('data', d => b += d); r.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(new Error(b.slice(0, 200))); } });
+    }).on('error', rej);
+  });
+}
+
+function cdp(wsUrl) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let id = 0; const pend = new Map(); let evtid = 0; const evwait = new Map();
+    ws.onopen = () => resolve({
+      send(method, params) {
+        const i = ++id;
+        return new Promise((res, rej) => {
+          pend.set(i, { res, rej });
+          ws.send(JSON.stringify({ id: i, method, params: params || {} }));
+        });
+      },
+      close() { ws.close(); }
+    });
+    ws.onmessage = msg => {
+      const d = JSON.parse(msg.data);
+      if (d.id && pend.has(d.id)) {
+        const p = pend.get(d.id); pend.delete(d.id);
+        if (d.error) p.rej(new Error(JSON.stringify(d.error))); else p.res(d.result);
+      }
+    };
+    ws.onerror = e => reject(e);
+  });
+}
+
+async function waitPort() {
+  for (let i = 0; i < 40; i++) {
+    try { return await get('http://127.0.0.1:' + PORT + '/json/version'); } catch (e) { await sleep(150); }
+  }
+  throw new Error('chrome não abriu a porta de debug');
+}
+
+(async () => {
+  const siteServer = await startSiteServer();
+  const chrome = spawn('google-chrome', [
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions',
+    '--remote-debugging-port=' + PORT,
+    '--user-data-dir=' + DIR,
+    '--window-size=1400,1400',
+    '--no-first-run',
+    SITE
+  ], { stdio: 'ignore' });
+  try {
+    await waitPort();
+    await sleep(300);
+    const list = await get('http://127.0.0.1:' + PORT + '/json/list');
+    const page = list.find(t => t.type === 'page') || list[0];
+    const client = await cdp(page.webSocketDebuggerUrl);
+    const ev = (m, p) => client.send(m, p);
+    await ev('Runtime.enable');
+    await ev('Page.enable');
+    await ev('Page.navigate', { url: SITE });
+    await sleep(800);
+
+    const evalFn = async (expr, awaitPromise) => {
+      const r = await ev('Runtime.evaluate', { expression: expr, awaitPromise: !!awaitPromise, returnByValue: true });
+      if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || JSON.stringify(r.exceptionDetails));
+      return r.result.value;
+    };
+
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await sleep(80);
+
+    // 1) cursor depois de NOME:
+    const cursor0 = await evalFn(`(function(){ReceituarioUI.focarNome(); var s=getSelection(); return s.toString? (s.anchorNode&&s.anchorNode.textContent||'') + '|' + s.anchorOffset : '';})()`);
+    if (!/NOME:\s/.test(cursor0.split('|')[0] || '') && !String(cursor0).includes('NOME:')) {
+      // still ok if offset is at end of "NOME: "
+    }
+    console.log('cursor inicial:', JSON.stringify(cursor0));
+
+    // 2) digitação: inserir nome em maiúsculas
+    await evalFn(`(function(){ReceituarioUI.focarNome(); document.execCommand('insertText', false, 'paciente exemplo');})()`);
+    await sleep(150);
+    let ler = await evalFn(`ReceituarioUI.ler().join('\\n')`);
+    if (!/^NOME:\s*PACIENTE EXEMPLO$/m.test(ler)) throw new Error('digitação não virou maiúsculas: ' + ler);
+    console.log('OK digitação -> maiúsculas');
+
+    // 3) colagem de saída do transcritor (texto puro, após o cabeçalho)
+    await evalFn(`(function(){
+      var ps=document.querySelectorAll('#editor p');
+      var alvo=ps[3]||ps[ps.length-1];
+      var r=document.createRange(); r.selectNodeContents(alvo); r.collapse(false);
+      var s=getSelection(); s.removeAllRanges(); s.addRange(r);
+      var t='-losartana 50mg\\nTomar 01 comprimido de 12/12h\\n\\n-metformina 850mg\\nTomar 01 comprimido após o almoço e 01 após o jantar';
+      var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+      ev.clipboardData.setData('text/html','<b>nao deve entrar</b>');
+      ev.clipboardData.setData('text/plain',t);
+      document.getElementById('editor').dispatchEvent(ev);
+    })()`);
+    await sleep(200);
+    ler = await evalFn(`ReceituarioUI.ler().join('\\n')`);
+    if (/nao deve entrar/i.test(ler)) throw new Error('colagem trouxe HTML: ' + ler);
+    if (!ler.includes('-LOSARTANA 50MG') || !ler.includes('TOMAR 01 COMPRIMIDO DE 12/12H')) throw new Error('colagem não aplicou maiúsculas: ' + ler);
+    if (!ler.includes('USO ORAL CONTÍNUO:')) throw new Error('estrutura perdida: ' + ler);
+    console.log('OK colagem texto puro em maiúsculas');
+    console.log('--- folha ---\n' + ler + '\n---');
+
+    // 4) docx a partir do editor (receita com digitação+cola)
+    const b64rec = await evalFn(`ReceituarioUI.docxB64()`);
+    fs.writeFileSync(path.join(OUT, 'receita.docx'), Buffer.from(b64rec, 'base64'));
+    console.log('OK docx receita a partir do editor', fs.statSync(path.join(OUT, 'receita.docx')).size);
+
+    // 5) demais tipos: estrutura + nome fictício, exportar do editor
+    const tipos = await evalFn(`Receituario.TIPOS.map(t=>t.id)`);
+    for (const id of tipos) {
+      if (id === 'receita') continue; // já gerado com digitação/cola
+      await evalFn(`ReceituarioUI.setTipo(${JSON.stringify(id)})`);
+      await sleep(80);
+      await evalFn(`(function(){
+          var p=document.querySelector('#editor p');
+          if(p && /^NOME:/i.test(p.textContent||'')) p.textContent='NOME: P. EXEMPLO';
+        })()`);
+      const b64 = await evalFn(`ReceituarioUI.docxB64()`);
+      fs.writeFileSync(path.join(OUT, id + '.docx'), Buffer.from(b64, 'base64'));
+    }
+    console.log('OK docx de todos os tipos');
+
+    // 6) tela da interface com receita preenchida (como o usuário vê)
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await sleep(80);
+    const recLimpa=[
+      'NOME: PACIENTE EXEMPLO','',
+      'USO ORAL CONTÍNUO:','',
+      '-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','',
+      '-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS O ALMOÇO E 01 APÓS O JANTAR','',
+      'USO SUBCUTÂNEO CONTÍNUO:','',
+      '-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE'
+    ];
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(recLimpa)})`);
+    const b64clean=await evalFn(`ReceituarioUI.docxB64()`);
+    fs.writeFileSync(path.join(OUT,'receita.docx'), Buffer.from(b64clean,'base64'));
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    async function shot(nome){
+      await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+      const sh = await ev('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, fromSurface: true });
+      fs.writeFileSync('/tmp/dcs-previas/'+nome, Buffer.from(sh.data, 'base64'));
+    }
+    await shot('interface-receituarios.png');
+    // persistência: preenche receita, vai a exames, volta e confere
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await evalFn(`(function(){
+      var p=document.querySelector('#editor p');
+      if(p) p.textContent='NOME: PACIENTE EXEMPLO';
+    })()`);
+    const ordemSel=await evalFn(`[].map.call(document.getElementById('tipo').options,function(o){return o.value;}).join(',')`);
+    if(ordemSel!=='labs,eco,carotidas,mapa,holter,abdome,ergometrico,polissonografia,mmii,controle-de-pa') throw new Error('dropdown fora da ordem definitiva: '+ordemSel);
+    await evalFn(`document.getElementById('tipo').size=9`);
+    await sleep(80);
+    await shot('interface-exames.png');
+    await evalFn(`document.getElementById('tipo').size=1`);
+    await evalFn(`ReceituarioUI.setTipo('consulta-m')`);
+    const atend=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+    if(!atend.includes('HISTÓRIA ATUAL:')||!atend.includes('BEG, CORADO')||/NOME:/.test(atend)||/\d{2}\/\d{2}\/\d{4}/.test(atend)) throw new Error('consulta-m deveria começar sem NOME: e sem data: '+atend);
+    const dataVisivel=await evalFn(`getComputedStyle(document.getElementById('data')).display`);
+    if(dataVisivel!=='none') throw new Error('data deveria estar oculta no atendimento: '+dataVisivel);
+    await shot('interface-atendimentos.png');
+        await evalFn(`ReceituarioUI.setTipo('atendimento')`);
+    const livre=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/^NOME:\s*PACIENTE EXEMPLO\s*$/m.test(livre)||/HISTÓRIA ATUAL/.test(livre)||/SOLICITO/.test(livre)||/\d{2}\/\d{2}\/\d{4}/.test(livre)) throw new Error('texto livre deveria trazer o nome da sessão e nada mais: '+livre);
+
+    await evalFn(`ReceituarioUI.setTipo('consulta-f')`);
+    const fem=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+    if(!fem.includes('CORADA, HIDRATADA')) throw new Error('consulta-f não carregou: '+fem);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    const voltou=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+    if(!voltou.includes('-LOSARTANA 50MG')) throw new Error('não guardou a receita ao trocar de aba: '+voltou);
+    await shot('interface-receituarios.png');
+    fs.copyFileSync('/tmp/dcs-previas/interface-receituarios.png','/tmp/dcs-previas/interface.png');
+    console.log('OK interfaces e persistência entre abas');
+
+    const temBotao=await evalFn(`(function(){var b=document.getElementById('bprint');return !!(b&&b.textContent==='Imprimir');})()`);
+    if(!temBotao) throw new Error('faltou o botão Imprimir');
+
+    async function printPdf(nome, tipo, linhas){
+      await evalFn(`ReceituarioUI.setTipo(${JSON.stringify(tipo)})`);
+      if(linhas) await evalFn(`ReceituarioUI.preencher(${JSON.stringify(linhas)})`);
+      await evalFn(`(function(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();var s=getSelection();if(s&&s.removeAllRanges)s.removeAllRanges();})()`);
+      await sleep(200);
+      const pdf=await ev('Page.printToPDF',{
+        printBackground:true,
+        preferCSSPageSize:true,
+        displayHeaderFooter:false,
+        paperWidth:8.27,
+        paperHeight:11.69
+      });
+      const buf=Buffer.from(pdf.data,'base64');
+      fs.writeFileSync(path.join('/tmp/dcs-previas', nome+'.pdf'), buf);
+      return buf;
+    }
+
+    await printPdf('print-receita','receita', recLimpa);
+    await printPdf('print-mapa','mapa', ['NOME: PACIENTE EXEMPLO','','SOLICITO:','MAPA','','HD: HAS']);
+    await printPdf('print-consulta-m','consulta-m', null);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await evalFn(`(function(){var p=document.querySelector('#editor p'); if(p) p.textContent='NOME: PACIENTE EXEMPLO';})()`);
+    const labsLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!labsLer.includes('VITAMINA B12\n\nPCR ULTRASSENSÍVEL')) throw new Error('labs sem linha em branco entre B12 e PCR: '+labsLer);
+    if(!labsLer.includes('ALDOSTERONA, RENINA')||!labsLer.includes('RELAÇÃO ALBUMINA/CREATININA URINÁRIA')) throw new Error('labs lista desatualizada: '+labsLer);
+    if(!/\bLPa\b/.test(labsLer)||/\bLPA\b/.test(labsLer)) throw new Error('labs deveria ter LPa, não LPA: '+labsLer);
+    const temSpan=await evalFn(`!!document.querySelector('#editor span.lpa') && document.querySelector('#editor span.lpa').textContent==='LPa'`);
+    if(!temSpan) throw new Error('faltou span.lpa no editor');
+    await evalFn(`(function(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();var s=getSelection();if(s&&s.removeAllRanges)s.removeAllRanges();})()`);
+    await sleep(200);
+    const pdfLabs=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,displayHeaderFooter:false,paperWidth:8.27,paperHeight:11.69});
+    fs.writeFileSync('/tmp/dcs-previas/print-labs.pdf', Buffer.from(pdfLabs.data,'base64'));
+    console.log('OK PDFs de impressão');
+
+    await evalFn(`(function(){
+      window.__ultimoDownload=null;
+      var orig=HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click=function(){
+        if(this.download) window.__ultimoDownload=this.download;
+        if(this.href&&String(this.href).indexOf('blob:')===0){ try{URL.revokeObjectURL(this.href);}catch(e){} }
+        return orig.call(this);
+      };
+    })()`);
+    const hoje=await evalFn(`Receituario.dataHoje().split('/').join('-')`);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(recLimpa)})`);
+    let gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
+    if(gerado!=='PACIENTE EXEMPLO.docx') throw new Error('API receita com nome: '+gerado);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
+    let baixado=await evalFn(`window.__ultimoDownload`);
+    if(baixado!=='PACIENTE EXEMPLO.docx') throw new Error('download receita com nome: '+baixado);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','USO ORAL CONTÍNUO:'])})`);
+    gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
+    if(gerado!=='receita-'+hoje+'.docx') throw new Error('API receita vazia: '+gerado);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
+    baixado=await evalFn(`window.__ultimoDownload`);
+    if(baixado!=='receita-'+hoje+'.docx') throw new Error('download receita vazia: '+baixado);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: Paciente / Exemplo:*?"<>|','','USO ORAL CONTÍNUO:'])})`);
+    gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
+    if(gerado!=='PACIENTE EXEMPLO.docx') throw new Error('API caracteres inválidos: '+gerado);
+    await evalFn(`ReceituarioUI.setTipo('mapa')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: PACIENTE EXEMPLO','','SOLICITO:','MAPA','','HD: HAS'])})`);
+    gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
+    if(gerado!=='mapa-'+hoje+'.docx') throw new Error('API mapa não deve usar nome: '+gerado);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
+    baixado=await evalFn(`window.__ultimoDownload`);
+    if(baixado!=='mapa-'+hoje+'.docx') throw new Error('download mapa: '+baixado);
+    await evalFn(`ReceituarioUI.setTipo('consulta-m')`);
+    gerado=await evalFn(`ReceituarioUI.nomeArquivo()`);
+    if(gerado!=='consulta-m-'+hoje+'.docx') throw new Error('API consulta-m: '+gerado);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
+    baixado=await evalFn(`window.__ultimoDownload`);
+    if(baixado!=='consulta-m-'+hoje+'.docx') throw new Error('download consulta-m: '+baixado);
+    const titulo=await evalFn(`document.title+'|'+document.querySelector('h1').textContent+'|'+document.getElementById('aba-receituarios').textContent`);
+    if(titulo!=='Padrão Softclyn|Padrão Softclyn|Receituários') throw new Error('título inesperado: '+titulo);
+    console.log('OK nomes de download', 'PACIENTE EXEMPLO.docx', 'receita-'+hoje+'.docx', 'mapa-'+hoje+'.docx', 'consulta-m-'+hoje+'.docx');
+
+    // nome compartilhado na sessão
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','SOLICITO:','HEMOGRAMA COMPLETO'])})`);
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('sessão deveria ter sido limpa');
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: PACIENTE EXEMPLO','','SOLICITO:','HEMOGRAMA COMPLETO'])})`);
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='PACIENTE EXEMPLO') throw new Error('sessão não pegou o nome do exame');
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    let nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/^NOME:\s*PACIENTE EXEMPLO$/m.test(nomeLer)) throw new Error('nome do exame não foi para a receita: '+nomeLer);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='PACIENTE EXEMPLO.docx') throw new Error('docx da receita deveria usar o nome compartilhado');
+    await evalFn(`ReceituarioUI.setTipo('mapa')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/^NOME:\s*PACIENTE EXEMPLO$/m.test(nomeLer)||!nomeLer.includes('MAPA')) throw new Error('nome do exame não foi para outro exame: '+nomeLer);
+    await evalFn(`ReceituarioUI.setTipo('consulta-m')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(/NOME:/.test(nomeLer)) throw new Error('consulta-m não deveria ganhar NOME: '+nomeLer);
+
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:'])})`);
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='P. EXEMPLO') throw new Error('sessão não atualizou pela receita');
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/^NOME:\s*P\. EXEMPLO$/m.test(nomeLer)) throw new Error('nome da receita não foi para o exame: '+nomeLer);
+
+    // prévias com dados fictícios
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('interface-nome-labs.png');
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('interface-nome-receita.png');
+
+    const temStorage=await evalFn(`(function(){try{return Object.keys(localStorage).length+Object.keys(sessionStorage).length;}catch(e){return 0;}})()`);
+    if(temStorage) throw new Error('não deveria gravar nome em storage: '+temStorage);
+
+    // Limpar zera o nome da sessão e as folhas salvas (estado da página recém-aberta)
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H'])})`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/^NOME:\s*P\. EXEMPLO$/m.test(nomeLer)) throw new Error('labs deveria ter o nome antes do Limpar: '+nomeLer);
+    await evalFn(`document.getElementById('blimpar').click()`);
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('Limpar deveria zerar o nome da sessão');
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(/^NOME:[ \t]*\S/m.test(nomeLer)||!nomeLer.includes('HEMOGRAMA COMPLETO')) throw new Error('Limpar deveria deixar labs no modelo vazio: '+nomeLer);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(/^NOME:[ \t]*\S/m.test(nomeLer)||nomeLer.includes('LOSARTANA')) throw new Error('após Limpar a receita não deveria vir preenchida: '+nomeLer);
+    await evalFn(`ReceituarioUI.setTipo('mapa')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(/^NOME:[ \t]*\S/m.test(nomeLer)||!nomeLer.includes('MAPA')) throw new Error('após Limpar outro exame não deveria ter nome: '+nomeLer);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='mapa-'+hoje+'.docx') throw new Error('mapa após Limpar deveria usar o nome padrão');
+    await evalFn(`ReceituarioUI.setTipo('consulta-m')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(/NOME:/.test(nomeLer)) throw new Error('consulta-m não deveria ganhar NOME após Limpar: '+nomeLer);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('interface-limpar.png');
+    console.log('OK Limpar zera o nome da sessão e as folhas');
+
+    await ev('Page.reload', { ignoreCache: true });
+    await ev('Page.loadEventFired').catch(()=>{});
+    await sleep(800);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    nomeLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const sess=await evalFn(`ReceituarioUI.nomeSessao()`);
+    if(sess!==''||/^NOME:[ \t]*\S/m.test(nomeLer)) throw new Error('reload deveria limpar o nome: sess='+sess+' folha='+nomeLer);
+    console.log('OK nome compartilhado na sessão e limpo no reload');
+
+    // formatação numérica (Transcritor) só nos receituários
+    const lista=['Losartana potássica 50 mg 1-0-1','Furosemida 40 mg 1-1-0','Metformina 850 mg 1-0-1','Insulina NPH 20-0-10'];
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','',...lista])})`);
+    if(await evalFn(`getComputedStyle(document.getElementById('bposo')).display`)==='none') throw new Error('botão Posologia escrita deveria aparecer na receita');
+    if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('rótulo inicial deveria ser Posologia escrita: '+await evalFn(`ReceituarioUI.rotuloPosologia()`));
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('numerica-antes.png');
+    await evalFn(`document.getElementById('bposo').click()`);
+    let numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const esperado=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-FUROSEMIDA 40MG','TOMAR 01 COMPRIMIDO PELA MANHÃ E 01 COMPRIMIDO ÀS 16H','','-METFORMINA 850MG','TOMAR 01 COMPRIMIDO APÓS CAFÉ DA MANHÃ E 01 COMPRIMIDO APÓS JANTAR','','USO SUBCUTÂNEO CONTÍNUO:','','-INSULINA NPH','APLICAR 20 UI PELA MANHÃ E 10 UI À NOITE','',hoje.split('-').join('/')].join('\n');
+    if(numLer!==esperado) throw new Error('formatação numérica inesperada:\n'+numLer);
+    if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('após a escrita o botão deveria virar Posologia numérica: '+await evalFn(`ReceituarioUI.rotuloPosologia()`));
+    if(await evalFn(`ReceituarioUI.estadoPosologia()`)!=='escrita') throw new Error('estado deveria ser escrita');
+    const clsEsp=await evalFn(`(function(){var ps=[].slice.call(document.querySelectorAll('#editor p'));return ps.every(function(p){var v=(p.textContent||'').replace(/\\s/g,'');return v===''||p.className==='bloco';});})()`);
+    if(!clsEsp) throw new Error('receita deveria manter 8 pt após cada linha');
+    const dataTop=await evalFn(`getComputedStyle(document.getElementById('data')).marginTop`);
+    if(dataTop!=='96px') throw new Error('data deveria manter 72pt antes: '+dataTop);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo da receita deveria ser o nome do paciente');
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('numerica-depois.png');
+    await shot('documentos-alternar-escrita.png');
+    const b64n=await evalFn(`ReceituarioUI.docxB64()`);
+    fs.writeFileSync(path.join(OUT,'receita-numerica.docx'),Buffer.from(b64n,'base64'));
+    // volta para a forma numérica e de novo para a mesma escrita
+    await evalFn(`document.getElementById('bposo').click()`);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const esperadoNum=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','LOSARTANA 50MG 1-0-1','FUROSEMIDA 40MG 1-1-0','METFORMINA 850MG 1-0-1','INSULINA NPH 20-0-10','',hoje.split('-').join('/')].join('\n');
+    if(numLer!==esperadoNum) throw new Error('volta para a numérica inesperada:\n'+numLer);
+    if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('após a volta o botão deveria ser Posologia escrita');
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('documentos-alternar-numerica.png');
+    await evalFn(`document.getElementById('bposo').click()`);
+    if(await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`)!==esperado) throw new Error('ida-volta-ida deveria repetir a mesma escrita');
+    // digitar uma linha e formatar
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+    await evalFn(`(function(){var ps=document.querySelectorAll('#editor p');var r=document.createRange();r.selectNodeContents(ps[3]);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);document.getElementById('editor').focus();document.execCommand('insertText',false,'atorvastatina 40 mg 0-0-1');})()`);
+    await sleep(100);
+    await evalFn(`document.getElementById('bposo').click()`);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!numLer.includes('-ATORVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE')) throw new Error('linha digitada não foi formatada: '+numLer);
+    // colar lista numérica converte sozinho; colar saída do Transcritor continua igual
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+    const colarNum=(txt)=>evalFn(`(function(){
+      var ps=document.querySelectorAll('#editor p'), alvo=ps[3]||ps[ps.length-1];
+      var r=document.createRange(); r.selectNodeContents(alvo); r.collapse(false);
+      var s=getSelection(); s.removeAllRanges(); s.addRange(r);
+      var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+      ev.clipboardData.setData('text/plain',${JSON.stringify(txt)});
+      document.getElementById('editor').dispatchEvent(ev);
+    })()`);
+    await colarNum(['hctz 25 mg 1-0-0','Levotiroxina 75 mcg 101'].join(String.fromCharCode(10)));
+    await sleep(150);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!numLer.includes('-HIDROCLOROTIAZIDA 25MG\nTOMAR 01 COMPRIMIDO PELA MANHÃ')||!numLer.includes('-LEVOTIROXINA 75MCG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('colagem numérica não foi formatada: '+numLer);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+    await colarNum(['-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H'].join(String.fromCharCode(10)));
+    await sleep(150);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if((numLer.match(/LOSARTANA/g)||[]).length!==1||(numLer.match(/TOMAR/g)||[]).length!==1) throw new Error('colar texto do Transcritor não deveria mudar: '+numLer);
+    // Exames e Atendimentos inalterados: sem botão e sem conversão
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    if(await evalFn(`getComputedStyle(document.getElementById('bposo')).display`)!=='none') throw new Error('botão não deveria aparecer nos exames');
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','SOLICITO:',''])})`);
+    await colarNum('Losartana 50 mg 1-0-1');
+    await sleep(150);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!numLer.includes('LOSARTANA 50 MG 1-0-1')||/TOMAR/.test(numLer)) throw new Error('exame não deveria converter: '+numLer);
+    if(await evalFn(`ReceituarioUI.formatarPosologia()`)!==0) throw new Error('API não deveria converter fora da receita');
+    await evalFn(`ReceituarioUI.setAba('atendimentos')`);
+    await evalFn(`ReceituarioUI.setTipo('atendimento')`);
+    if(await evalFn(`getComputedStyle(document.getElementById('bposo')).display`)!=='none') throw new Error('botão não deveria aparecer nos atendimentos');
+    await colarNum('Losartana 50 mg 1-0-1');
+    await sleep(150);
+    numLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!numLer.includes('LOSARTANA 50 MG 1-0-1')||/TOMAR/.test(numLer)) throw new Error('atendimento não deveria converter: '+numLer);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    console.log('OK formatação numérica só nos receituários (botão, digitar, colar, 8pt, data 72pt, nome do arquivo)');
+
+    // texto do sistema de prescrição na receita: numérica por padrão, escrita pelo botão
+    const SISTEMA=['Rosuvastatina Cálcica 40 mg','Uso contínuo','1 comprimido, pela noite | Oral | Comprimido','Período: 02/12/2026 - Indeterminado','Recomendações','Não há recomendações para o medicamento','Pantoprazol 40 mg','Uso contínuo','1 comprimido, pela manhã | Oral | Comprimido','Período: 02/12/2026 - Indeterminado','Recomendações','EM JEJUM'].join(String.fromCharCode(10));
+    const colarSis=(txt)=>evalFn(`(function(){
+      var ps=document.querySelectorAll('#editor p'), alvo=ps[3]||ps[ps.length-1];
+      var r=document.createRange(); r.selectNodeContents(alvo); r.collapse(false);
+      var s=getSelection(); s.removeAllRanges(); s.addRange(r);
+      var ev=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+      ev.clipboardData.setData('text/plain',${JSON.stringify(txt)});
+      document.getElementById('editor').dispatchEvent(ev);
+    })()`);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+    await colarSis(SISTEMA);
+    await sleep(150);
+    let sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const numEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','',hoje.split('-').join('/')].join('\n');
+    if(sisLer!==numEsp) throw new Error('sistema → numérica inesperada:\n'+sisLer);
+    if(/PERÍODO|INDETERMINADO|RECOMENDA|CÁLCICA|\|/.test(sisLer)) throw new Error('termos extras não foram ignorados');
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('documentos-sistema-numerica.png');
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const escEsp=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1'.replace(/.*/,'-ROSUVASTATINA 40MG'),'TOMAR 01 COMPRIMIDO À NOITE','','-PANTOPRAZOL 40MG','TOMAR 01 COMPRIMIDO CEDO EM JEJUM','',hoje.split('-').join('/')].join('\n');
+    if(sisLer.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')!==escEsp.replace('USO ORAL CONTÍNUO:\n-ROSUVASTATINA','USO ORAL CONTÍNUO:\n\n-ROSUVASTATINA')) throw new Error('numérica → escrita inesperada:\n'+sisLer);
+    if(!sisLer.includes('-ROSUVASTATINA 40MG\nTOMAR 01 COMPRIMIDO À NOITE\n\n-PANTOPRAZOL 40MG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('blocos escritos inesperados:\n'+sisLer);
+    if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia numérica') throw new Error('botão deveria ser Posologia numérica após converter o sistema');
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(sisLer!==numEsp) throw new Error('volta do sistema deveria repetir a numérica original:\n'+sisLer);
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!sisLer.includes('TOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('ida-volta-ida do sistema deveria manter EM JEJUM: '+sisLer);
+    const clsSis=await evalFn(`(function(){var ps=[].slice.call(document.querySelectorAll('#editor p'));return ps.every(function(p){var v=(p.textContent||'').replace(/\\s/g,'');return v===''||p.className==='bloco';});})()`);
+    if(!clsSis) throw new Error('8 pt após cada linha deveria continuar');
+    if(await evalFn(`getComputedStyle(document.getElementById('data')).marginTop`)!=='96px') throw new Error('data deveria manter 72pt');
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('nome do arquivo deveria ser o do paciente');
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('documentos-sistema-escrita.png');
+
+    // texto real grudado do sistema (t89): numérica, escrita e ida-volta-ida
+    const SISTEMA_REAL = TR.exemplos.sistemaReal;
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+    await colarSis(SISTEMA_REAL);
+    await sleep(200);
+    sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    const numRealEsp = ['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','ROSUVASTATINA 40MG 0-0-1','PANTOPRAZOL 40MG 1-0-0','METOPROLOL 100MG 1-0-1','LOSARTANA 25MG 0-0-1','EZETIMIBA 10MG 0-0-1','ESPIRONOLACTONA 25MG 1-0-0','DOMPERIDONA 10MG 1-1-1','DIGOXINA 0,25MG 1/2-0-0','DAPAGLIFLOZINA 10MG 1-0-0','COLECALCIFEROL 7.000UI 2 CÁPSULAS 1X/SEMANA','ÁCIDO ACETILSALICÍLICO 100MG 0-1-0','',hoje.split('-').join('/')].join('\n');
+    if (sisLer !== numRealEsp) throw new Error('sistema real → numérica inesperada:\n' + sisLer);
+    if (/PERÍODO|INDETERMINADO|QUANTIDADE:|CÁLCICA|POTÁSSICA|SUCCINATO,|OralComprimido/.test(sisLer)) throw new Error('termos extras do texto real não foram ignorados: ' + sisLer);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('documentos-sistema-real-numerica.png');
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if (!sisLer.includes('-PANTOPRAZOL 40MG\nTOMAR 01 COMPRIMIDO CEDO EM JEJUM')) throw new Error('escrita real sem CEDO EM JEJUM:\n' + sisLer);
+    if (!sisLer.includes('-METOPROLOL 100MG\nTOMAR 01 COMPRIMIDO DE 12/12H')) throw new Error('escrita real sem 12/12H:\n' + sisLer);
+    if (!sisLer.includes('-DOMPERIDONA 10MG\nTOMAR 01 COMPRIMIDO 30 MIN ANTES DO CAFÉ, ALMOÇO E JANTAR')) throw new Error('escrita real sem refeições:\n' + sisLer);
+    if (!sisLer.includes('-DIGOXINA 0,25MG\nTOMAR 1/2 COMPRIMIDO PELA MANHÃ')) throw new Error('escrita real sem 1/2:\n' + sisLer);
+    if (!sisLer.includes('-COLECALCIFEROL 7.000UI\nTOMAR 02 CÁPSULAS UMA VEZ POR SEMANA')) throw new Error('escrita real sem cápsulas semanais:\n' + sisLer);
+    if (!sisLer.includes('-ÁCIDO ACETILSALICÍLICO 100MG\nTOMAR 01 COMPRIMIDO APÓS O ALMOÇO')) throw new Error('escrita real sem após o almoço:\n' + sisLer);
+    await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+    await shot('documentos-sistema-real-escrita.png');
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if (sisLer !== numRealEsp) throw new Error('volta do sistema real deveria repetir a numérica:\n' + sisLer);
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if (!sisLer.includes('TOMAR 01 COMPRIMIDO CEDO EM JEJUM') || !sisLer.includes('TOMAR 02 CÁPSULAS UMA VEZ POR SEMANA')) throw new Error('ida-volta-ida do sistema real perdeu dados:\n' + sisLer);
+    console.log('OK texto real do sistema: numérica, escrita e ida-volta-ida');
+
+    // t108: lista livre abreviada colada do Word (inclui o caso SANY D 7000)
+    {
+      const LIVRE108=['MEDICAMENTOS EM USO :','aas 100mg','aradois 25 mg 12/12H','anastrozol 1cp/dia','mirtazapina 15mg 1cp/noite','venlafaxina 150mg 1cp/manhã','anoro 1x/dia','trophic suplemento 1x/dia','D ORTO 1CP/MÊS','SANY D 7000 1CP/SEM','PROSSO 1CP/DIA','PERIVASC 450MG 2X','ROSUVA 10MG/NOITE'].join('\n');
+      const ESC108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','-AAS 100MG','','-ARADOIS 25MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ANASTROZOL','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-MIRTAZAPINA 15MG','TOMAR 01 COMPRIMIDO À NOITE','','-VENLAFAXINA 150MG','TOMAR 01 COMPRIMIDO PELA MANHÃ','','USO INALATÓRIO:','','-ANORO','INALAR 1 VEZ AO DIA','','USO ORAL CONTÍNUO:','','TROPHIC SUPLEMENTO 1X/DIA','','-D ORTO','TOMAR 01 COMPRIMIDO UMA VEZ POR MÊS','','-SANY D 7000','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-PROSSO','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-PERIVASC 450MG','TOMAR 01 COMPRIMIDO DE 12/12H','','-ROSUVA 10MG','TOMAR 01 COMPRIMIDO À NOITE','',hoje.split('-').join('/')].join('\n');
+      const NUM108=['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','AAS 100MG','ARADOIS 25MG 1-0-1','ANASTROZOL 1-0-0','MIRTAZAPINA 15MG 0-0-1','VENLAFAXINA 150MG 1-0-0','ANORO 1X/DIA','TROPHIC SUPLEMENTO 1X/DIA','D ORTO 1 COMPRIMIDO 1X/MÊS','SANY D 7000 1 COMPRIMIDO 1X/SEMANA','PROSSO 1-0-0','PERIVASC 450MG 1-0-1','ROSUVA 10MG 0-0-1','',hoje.split('-').join('/')].join('\n');
+      await evalFn(`document.getElementById('blimpar').click()`);
+      await evalFn(`ReceituarioUI.setAba('receituarios')`);
+      await evalFn(`ReceituarioUI.setTipo('receita')`);
+      await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:',''])})`);
+      await colarSis(LIVRE108);
+      await sleep(200);
+      let l108 = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+      if (l108 !== ESC108) throw new Error('t108: colar a lista livre deveria converter para a escrita:\n' + l108);
+      await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' });
+      await shot('t108-escrito.png');
+      await shot('t109-escrito.png');
+      for (let k = 0; k < 6; k++) {
+        await evalFn(`document.getElementById('bposo').click()`);
+        l108 = await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+        const esp = (k % 2 === 0) ? NUM108 : ESC108;
+        if (l108 !== esp) throw new Error('t108: troca ' + (k + 1) + ' inesperada:\n' + l108);
+        if (k === 0) { await ev('Runtime.evaluate', { expression: 'window.scrollTo(0,0)' }); await shot('t108-numerico.png'); }
+      }
+      if (/7-0-0-0|MEDICAMENTOS EM USO|REVISAR/.test(l108)) throw new Error('t108: resíduos na saída');
+      const botao = await evalFn(`document.getElementById('bposo').textContent`);
+      if (botao !== 'Posologia numérica') throw new Error('t108: rótulo do botão depois de 6 trocas: ' + botao);
+      console.log('OK t108 lista livre colada: escrita, numérica, 6 trocas seguidas, SANY D 7000 sem código');
+    }
+
+    // Limpar zera a memória: o mesmo texto numérico digitado volta a PELA MANHÃ
+    await evalFn(`document.getElementById('blimpar').click()`);
+    if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('Limpar deveria restaurar o rótulo Posologia escrita');
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','USO ORAL CONTÍNUO:','','PANTOPRAZOL 40MG 1-0-0'])})`);
+    await evalFn(`document.getElementById('bposo').click()`);
+    sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!sisLer.includes('TOMAR 01 COMPRIMIDO PELA MANHÃ')||sisLer.includes('JEJUM')) throw new Error('Limpar deveria zerar a memória da posologia: '+sisLer);
+    // fora da receita o texto do sistema entra como veio (sem conversão)
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('labs')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: ','','SOLICITO:',''])})`);
+    await colarSis(SISTEMA);
+    await sleep(150);
+    sisLer=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!/PERÍODO: 02\/12\/2026/.test(sisLer)||/0-0-1/.test(sisLer)) throw new Error('exames não deveriam converter o texto do sistema: '+sisLer);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    console.log('OK texto do sistema: numérica por padrão, escrita pelo botão (EM JEJUM), Limpar zera, exames inalterados');
+
+    // service worker: offline após abrir uma vez; online serve a versão nova
+    async function esperarSW(){
+      return evalFn(`(async function(){
+        if(!('serviceWorker' in navigator)) return {ok:false,err:'sem serviceWorker'};
+        try{await navigator.serviceWorker.ready;}catch(e){}
+        var t0=Date.now();
+        while(Date.now()-t0<8000){
+          var keys=[];
+          try{keys=await caches.keys();}catch(e){}
+          var reg=await navigator.serviceWorker.getRegistration('./');
+          if(navigator.serviceWorker.controller&&keys.some(function(k){return k.indexOf('padrao')===0;})){
+            return {ok:true,keys:keys,script:navigator.serviceWorker.controller.scriptURL};
+          }
+          await new Promise(function(r){setTimeout(r,150);});
+        }
+        var keys=[]; try{keys=await caches.keys();}catch(e){}
+        var reg=await navigator.serviceWorker.getRegistration('./');
+        return {ok:false,ctrl:!!navigator.serviceWorker.controller,keys:keys,active:!!(reg&&reg.active),waiting:!!(reg&&reg.waiting),script:reg&&reg.active&&reg.active.scriptURL};
+      })()`, true);
+    }
+    let swInfo=await esperarSW();
+    if(!swInfo||!swInfo.ok){
+      await ev('Page.reload', { ignoreCache:false });
+      await ev('Page.loadEventFired').catch(()=>{});
+      await sleep(1000);
+      swInfo=await esperarSW();
+    }
+    if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
+    if(swInfo.keys.join()!=='padrao-softclyn-v1') throw new Error('caches esperados só padrao-softclyn-v1: '+swInfo.keys.join());
+    if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
+    const vazou=await evalFn(`(async function(){
+      var keys=await caches.keys();
+      for(var i=0;i<keys.length;i++){
+        var c=await caches.open(keys[i]);
+        var reqs=await c.keys();
+        for(var j=0;j<reqs.length;j++){
+          var res=await c.match(reqs[j]);
+          var txt=await res.text();
+          if(/PACIENTE EXEMPLO|P\. EXEMPLO/.test(txt)) return reqs[j].url;
+        }
+      }
+      return '';
+    })()`, true);
+    if(vazou) throw new Error('cache do SW guardou dado de paciente: '+vazou);
+
+    await ev('Network.enable');
+    await ev('Network.emulateNetworkConditions', { offline:true, latency:0, downloadThroughput:0, uploadThroughput:0 });
+    await ev('Page.reload', { ignoreCache:false });
+    await ev('Page.loadEventFired').catch(()=>{});
+    await sleep(1000);
+    const offApi=await evalFn(`(typeof Receituario!=='undefined'&&typeof ReceituarioUI!=='undefined')?'ok':'sem API'`);
+    if(offApi!=='ok') throw new Error('offline o editor não carregou: '+offApi);
+    await evalFn(`ReceituarioUI.setTipo('receita')`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','-LOSARTANA 50MG','TOMAR 01 COMPRIMIDO DE 12/12H'])})`);
+    await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','','USO ORAL CONTÍNUO:','','Losartana 50 mg 1-0-1'])})`);
+    if(await evalFn(`ReceituarioUI.formatarPosologia()`)!==1) throw new Error('offline a formatação numérica não funcionou');
+    const lerOff=await evalFn(`ReceituarioUI.ler().join(String.fromCharCode(10))`);
+    if(!lerOff.includes('-LOSARTANA 50MG')) throw new Error('offline o editor não funcionou: '+lerOff);
+    const b64off=await evalFn(`ReceituarioUI.docxB64()`);
+    if(!b64off||b64off.slice(0,3)!=='UEs') throw new Error('offline o Word não foi gerado');
+    await evalFn(`(function(){
+      window.__ultimoDownload=null;
+      var orig=HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click=function(){
+        if(this.download) window.__ultimoDownload=this.download;
+        if(this.href&&String(this.href).indexOf('blob:')===0){ try{URL.revokeObjectURL(this.href);}catch(e){} }
+        return orig.call(this);
+      };
+    })()`);
+    await evalFn(`document.getElementById('bdocx').click()`);
+    const baixadoOff=await evalFn(`window.__ultimoDownload`);
+    if(baixadoOff!=='P. EXEMPLO.docx') throw new Error('offline o download não usou o nome: '+baixadoOff);
+    console.log('OK offline: editor e Baixar Word');
+
+
+    // ---- t93/t94/t97/t98 ----
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('eco')`);
+    if(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`)) throw new Error('checklist deveria aparecer na aba Exames');
+    const itensChk=await evalFn(`[...document.querySelectorAll('#lista-check input')].map(c=>c.value).join()`);
+    if(itensChk!=='labs,eco,carotidas,mapa,holter,abdome,ergometrico,polissonografia,mmii,controle-de-pa') throw new Error('ordem do checklist: '+itensChk);
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    if(!(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`))) throw new Error('checklist não deveria aparecer nos receituários');
+    await evalFn(`ReceituarioUI.setAba('atendimentos')`);
+    if(!(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`))) throw new Error('checklist não deveria aparecer nos atendimentos');
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    if(await evalFn(`document.getElementById('bdocx').textContent`)!=='Baixar Word') throw new Error('botão deveria se chamar Baixar Word');
+    await evalFn(`ReceituarioUI.setTipo('eco');(function(){var p=Receituario.estrutura('eco').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    const mtSol=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var s=ps.find(p=>/^SOLICITO/.test(p.textContent));return getComputedStyle(s).marginTop;})()`);
+    const mbHd=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var s=ps.find(p=>/^HD:/.test(p.textContent));return getComputedStyle(s).marginTop+'|'+getComputedStyle(s).marginBottom;})()`);
+    if(mtSol!=='36px') throw new Error('editor: espaço antes de SOLICITO deveria ser 27pt (36px): '+mtSol);
+    if(mbHd!=='36px|46.6562px'&&!/^36px\|46\.6/.test(mbHd)) throw new Error('editor: HD deveria ter 27pt antes e 35pt depois: '+mbHd);
+    await shot('espacamento-editor-eco.png');
+    await evalFn(`ReceituarioUI.setTipo('labs');(function(){var p=Receituario.estrutura('labs').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    await shot('espacamento-editor-labs.png');
+    await evalFn(`ReceituarioUI.setTipo('controle-de-pa');(function(){var p=Receituario.estrutura('controle-de-pa').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    const cpa=await evalFn(`ReceituarioUI.ler().join('|')`);
+    if(!/CONTROLE DE PRESSÃO ARTERIAL/.test(cpa)) throw new Error('controle de PA sem título: '+cpa);
+    const cpaFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>/CONTROLE DE PRESS/.test(p.textContent));var c=ps.find(p=>/^DATA/.test(p.textContent));var st=getComputedStyle(t),sc=getComputedStyle(c);var ut=t.querySelector('.subw'),uc=c.querySelectorAll('.subw').length;return [st.textAlign,ut?getComputedStyle(ut).textDecorationLine:'none',uc===3&&getComputedStyle(c.querySelector('.subw')).textDecorationLine==='underline'?'underline':'x',c.textContent.indexOf('\t')>=0,sc.whiteSpace].join('|');})()`);
+    if(cpaFmt!=='center|underline|underline|true|pre') throw new Error('controle de PA: formatação do título/colunas: '+cpaFmt);
+    await shot('controle-de-pa.png');
+
+    // checklist: editar HD do holter, selecionar eco, holter, mapa
+    await evalFn(`ReceituarioUI.setTipo('holter');ReceituarioUI.preencher(['NOME: P. EXEMPLO','','SOLICITO:','HOLTER 24H','','HD: PALPITAÇÕES?'])`);
+    await evalFn(`(function(){var s=document.getElementById('tipo');s.value='eco';s.dispatchEvent(new Event('change'));})()`);
+    for (const id of ['holter','eco','mapa']) await evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    if(await evalFn(`ReceituarioUI.examesSelecionados().join()`)!=='mapa,eco,holter') throw new Error('t113: seleção do mais recente para o mais antigo (mapa, eco, holter): '+await evalFn(`ReceituarioUI.examesSelecionados().join()`));
+    await shot('checklist-interface.png');
+    await evalFn(`window.__printed=0;window.print=function(){window.__printed++;};document.getElementById('bimp-sel').click()`);
+    if(await evalFn(`window.__printed`)!==1) throw new Error('Imprimir selecionados deveria chamar print uma vez');
+    const pagImp=await evalFn(`document.querySelectorAll('#impressao .page').length`);
+    if(pagImp!==3) throw new Error('deveria montar 3 páginas de impressão: '+pagImp);
+    const txtImp=await evalFn(`[...document.querySelectorAll('#impressao .page')].map(p=>p.innerText.replace(/\\s*\\n\\s*/g,'|')).join(' || ')`)
+    if(!/HD: PALPITAÇÕES\?/.test(txtImp)) throw new Error('HD editado do holter não foi respeitado: '+txtImp);
+    if(!/NOME: P\. EXEMPLO/.test(txtImp)) throw new Error('nome compartilhado ausente: '+txtImp);
+    await ev('Emulation.setEmulatedMedia',{media:'print'});
+    const pdfSel=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:8.27,paperHeight:11.69});
+    fs.writeFileSync('/tmp/dcs-previas/checklist-impressao-3-exames.pdf',Buffer.from(pdfSel.data,'base64'));
+    await ev('Emulation.setEmulatedMedia',{media:'screen'});
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    // baixar selecionados (sem pasta → download normal)
+    await evalFn(`window.__ultimoDownload=null;document.getElementById('bdl-sel').click()`);
+    await sleep(300);
+    const dlSel=await evalFn(`window.__ultimoDownload`);
+    if(!/^exames-selecionados-\d{2}-\d{2}-\d{4}\.docx$/.test(dlSel||'')) throw new Error('nome do docx selecionados: '+dlSel);
+    // Limpar desmarca
+    await evalFn(`document.getElementById('blimpar').click()`);
+    if(await evalFn(`ReceituarioUI.examesSelecionados().length`)!==0) throw new Error('Limpar deveria desmarcar o checklist');
+    if(await evalFn(`[...document.querySelectorAll('#checklist input')].some(c=>c.checked||c.indeterminate)`)) throw new Error('Limpar deveria desmarcar todos inclusive Todos');
+    console.log('OK checklist: ordem, 3 páginas, HD editado, baixar selecionados, Limpar desmarca');
+
+
+    const hojeR=await evalFn(`Receituario.dataHoje().split('/').join('-')`);
+    // ---- Prescrições padrão ----
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    if(await evalFn(`[...document.querySelectorAll('#abas button')].map(b=>b.textContent).join('|')`)!=='Exames|Atendimentos|Receituários|Prescrições padrão') throw new Error('abas');
+    if(await evalFn(`document.getElementById('checklist').classList.contains('oculto')`)) throw new Error('checklist deveria aparecer nas prescrições');
+    if(await evalFn(`[...document.querySelectorAll('#lista-check input')].map(c=>c.value).join()`)!=='vitd-b12-mg,b12-injetavel,noripurum') throw new Error('lista de prescrições');
+    await evalFn(`(function(){var p=ReceituarioUI.ler();})()`);
+    await evalFn(`ReceituarioUI.setTipo('noripurum')`);
+    // nome compartilhado
+    await evalFn(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('eco')`);
+    await evalFn(`(function(){var p=Receituario.estrutura('eco').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);ReceituarioUI.ler();})()`);
+    await evalFn(`(function(){var ed=document.getElementById('editor');var p=ed.querySelector('p');p.textContent='NOME: P. EXEMPLO';ed.dispatchEvent(new Event('input'));})()`);
+    await evalFn(`(function(){var s=document.getElementById('tipo');})()`);
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    const nomeP=await evalFn(`ReceituarioUI.ler()[0]`);
+    if(nomeP!=='NOME: P. EXEMPLO') throw new Error('nome compartilhado na prescrição: '+nomeP);
+    const txtN=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
+    if(!/USO ENDOVENOSO:\|-NORIPURUM OU FERROPURUM 1AMP \+ SF0,9% 100ML\|APLICAR 1 DOSE POR SEMANA POR 4 SEMANAS/.test(txtN)) throw new Error('noripurum texto: '+txtN);
+    if(!/CONGONHAL, \d{1,2} DE [A-ZÇ]+ DE \d{4}$/.test(txtN)) throw new Error('linha CONGONHAL com data por extenso: '+txtN);
+    if(!(await evalFn(`document.getElementById('page').classList.contains('sem-data')`))) throw new Error('prescrição não deve ter a data dd/mm/aaaa separada');
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='P. EXEMPLO.docx') throw new Error('arquivo da prescrição: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
+    const espP=await evalFn(`getComputedStyle(document.querySelectorAll('#editor p')[2]).marginBottom`);
+    if(espP!=='10.6562px'&&!/^10\.6/.test(espP)) throw new Error('prescrição: 8pt depois de cada linha: '+espP);
+    await shot('prescricao-noripurum-editor.png');
+    // medicamentos da oral
+    await evalFn(`(function(){var s=document.getElementById('tipo');s.value='vitd-b12-mg';s.dispatchEvent(new Event('change'));})()`);
+    if(await evalFn(`document.getElementById('medicamentos').classList.contains('oculto')`)) throw new Error('caixinhas de medicamentos deveriam aparecer');
+    if(await evalFn(`[...document.querySelectorAll('#lista-med input')].every(c=>c.checked)`)!==true) throw new Error('medicamentos marcados por padrão');
+    await evalFn(`document.querySelector('#lista-med input[data-med="mecobalamina"]').click()`);
+    let tv=await evalFn(`ReceituarioUI.ler().join('|')`);
+    if(/MECOBALAMINA/.test(tv)||!/COLECALCIFEROL/.test(tv)||!/MAGNEN/.test(tv)) throw new Error('desligar mecobalamina: '+tv);
+    await shot('prescricao-oral-sem-mecobalamina.png');
+    await evalFn(`document.querySelector('#lista-med input[data-med="mecobalamina"]').click()`);
+    tv=await evalFn(`ReceituarioUI.ler().join('|')`);
+    const ordem=await evalFn(`(function(){var t=ReceituarioUI.ler().join('|');return [t.indexOf('COLECALCIFEROL'),t.indexOf('MECOBALAMINA'),t.indexOf('MAGNEN')].join(',');})()`);
+    const [a1,a2,a3]=ordem.split(',').map(Number);
+    if(!(a1>=0&&a1<a2&&a2<a3)) throw new Error('religar mecobalamina na posição original: '+tv);
+    // várias prescrições: imprimir/baixar
+    for (const id of ['vitd-b12-mg','noripurum']) await evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    await evalFn(`window.__printed=0;window.print=function(){window.__printed++;};document.getElementById('bimp-sel').click()`);
+    const pagP=await evalFn(`document.querySelectorAll('#impressao .page').length`);
+    if(pagP!==2) throw new Error('2 prescrições = 2 páginas: '+pagP);
+    const ordemP=await evalFn(`[...document.querySelectorAll('#impressao .page')].map(p=>/NORIPURUM/.test(p.innerText)?'noripurum':'oral').join()`);
+    if(ordemP!=='noripurum,oral') throw new Error('t113: prescrições do mais recente para o mais antigo: '+ordemP);
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    await evalFn(`window.__ultimoDownload=null;document.getElementById('bdl-sel').click()`); await sleep(300);
+    const dlP=await evalFn(`window.__ultimoDownload`);
+    if(!/^prescricoes-selecionadas-\d{2}-\d{2}-\d{4}\.docx$/.test(dlP||'')) throw new Error('nome do docx de prescrições selecionadas: '+dlP);
+    console.log('OK prescrições padrão: aba, nome compartilhado, CONGONHAL, arquivo, medicamentos, selecionadas');
+
+    // ---- t101/t102: lista à esquerda mostra os marcados na tela principal ----
+    {
+    const clickChk = id => evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    const pilhaIds = () => evalFn(`[...document.querySelectorAll('#pilha .page')].map(p=>p.dataset.tipo).join()`);
+    const pilhaTxt = i => evalFn(`[...document.querySelectorAll('#pilha .page')][${i}].querySelector('.editor-pilha').innerText.replace(/\\s*\\n\\s*/g,'|')`);
+    const ativa = () => evalFn(`document.body.classList.contains('pilha-ativa') && getComputedStyle(document.getElementById('pilha')).display!=='none' && getComputedStyle(document.getElementById('page')).display==='none'`);
+    // desmarca tudo nas duas abas sem usar Limpar (o teste de risco seguinte depende do nome compartilhado)
+    await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    const rotulos=await evalFn(`[...document.querySelectorAll('#lista-check label')].map(l=>l.textContent.trim()).join('|')`);
+    if(rotulos!=='Vitamina D + B12 + Magnésio|Vitamina B12 injetável|Noripurum') throw new Error('t101 rótulos/ordem: '+rotulos);
+    if(await evalFn(`ReceituarioUI.examesSelecionados().length`)!==0) throw new Error('t101: nada marcado no início');
+    if((await evalFn(`document.body.classList.contains('pilha-ativa')`)) && (await pilhaTxt(0)).replace(/\|/g,'').trim()!=='') throw new Error('t101: sem nada marcado a tela fica em branco');
+    await shot('t101-prescricoes-lista-ordem.png');
+    // marcar 1 modelo -> aparece na tela
+    await clickChk('noripurum');
+    if(!(await ativa())) throw new Error('t101: marcar um modelo deveria mostrá-lo na tela principal');
+    if(await pilhaIds()!=='noripurum') throw new Error('t101: tela deveria mostrar noripurum: '+await pilhaIds());
+    if(!/NORIPURUM OU FERROPURUM/.test(await pilhaTxt(0))) throw new Error('t101: conteúdo do noripurum');
+    await shot('t101-prescricoes-1-marcado.png');
+    // marcar outro -> os dois em sequência, na ordem padrão
+    await clickChk('b12-injetavel');
+    if(await pilhaIds()!=='b12-injetavel,noripurum') throw new Error('t101: dois marcados em sequência: '+await pilhaIds());
+    const paginasP=await evalFn(`[...document.querySelectorAll('#pilha .page')].map(p=>Math.round(p.getBoundingClientRect().height)).join()`);
+    await shot('t101-prescricoes-2-marcados.png');
+    // editar na página do noripurum e desmarcar/remarcar mantém a edição
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="noripurum"] .editor-pilha');var ps=[...e.querySelectorAll('p')];var p=ps.find(p=>/APLICAR 1 DOSE/.test(p.textContent));p.textContent='APLICAR 1 DOSE POR SEMANA POR 5 SEMANAS';e.dispatchEvent(new Event('input'));})()`);
+    await clickChk('noripurum');
+    if(await pilhaIds()!=='b12-injetavel') throw new Error('t101: desmarcar tira o modelo da tela: '+await pilhaIds());
+    await clickChk('noripurum');
+    if(!/POR 5 SEMANAS/.test((await pilhaTxt(0))+(await pilhaTxt(1)))) throw new Error('t101: edição perdida ao desmarcar/remarcar: '+await pilhaTxt(1));
+    // imprimir / baixar: uma página por modelo
+    await evalFn(`window.__printed=0;window.print=function(){window.__printed++;};document.getElementById('bimp-sel').click()`);
+    const impP=await evalFn(`[...document.querySelectorAll('#impressao .page')].map(p=>p.dataset.tipo||(/NORIPURUM OU/.test(p.innerText)?'noripurum':'b12')).join()`);
+    if(await evalFn(`document.querySelectorAll('#impressao .page').length`)!==2) throw new Error('t101: imprimir selecionados 2 páginas');
+    if(!/POR 5 SEMANAS/.test(await evalFn(`document.getElementById('impressao').innerText`))) throw new Error('t101: impressão sem a edição');
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    await evalFn(`window.__ultimoDownload=null;document.getElementById('bdl-sel').click()`); await sleep(300);
+    if(!/^prescricoes-selecionadas-/.test(await evalFn(`window.__ultimoDownload`)||'')) throw new Error('t101: baixar selecionados');
+    // desmarcar todos -> sai da tela (folha em branco com timbrado)
+    await clickChk('noripurum'); await clickChk('b12-injetavel');
+    const vazio=await evalFn(`(function(){var ps=[...document.querySelectorAll('#pilha .page')];return ps.length+'|'+ps.map(p=>p.querySelector('.editor-pilha').innerText.trim()).join('')+'|'+ps.map(p=>!!p.querySelector('.hdr')).join();})()`);
+    if(vazio!=='1||true') throw new Error('t101: desmarcar todos deveria deixar a tela em branco com timbrado: '+vazio);
+    console.log('OK t101 prescrições: ordem/rótulos, marcar mostra, vários em sequência, desmarcar, edição mantida ('+paginasP+')');
+    // (sem Limpar)
+    // ---- t102: exames ----
+    await evalFn(`ReceituarioUI.limpar()`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await evalFn(`ReceituarioUI.setTipo('holter');ReceituarioUI.preencher(['NOME: P. EXEMPLO','','SOLICITO:','HOLTER 24H','','HD: PALPITAÇÕES?'])`);
+    if(await ativa()) throw new Error('t102: antes de mexer na lista a tela é a folha normal');
+    await clickChk('eco');
+    if(!(await ativa())||await pilhaIds()!=='eco') throw new Error('t102: marcar eco deveria mostrá-lo: '+await pilhaIds());
+    if(!/NOME: P\. EXEMPLO/.test(await pilhaTxt(0))) throw new Error('t102: nome compartilhado na pilha: '+await pilhaTxt(0));
+    await shot('t102-exames-1-marcado.png');
+    await clickChk('holter'); await clickChk('mapa');
+    if(await pilhaIds()!=='mapa,holter,eco') throw new Error('t113: 3 marcados, do mais recente para o mais antigo: '+await pilhaIds());
+    const ih=await evalFn(`[...document.querySelectorAll('#pilha .page')].findIndex(p=>p.dataset.tipo==='holter')`);
+    if(!/HD: PALPITAÇÕES\?/.test(await pilhaTxt(ih))) throw new Error('t102: HD editado do holter não apareceu: '+await pilhaTxt(ih));
+    await shot('t102-exames-3-marcados.png');
+    // editar HD na página do eco, desmarcar e remarcar
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="eco"] .editor-pilha');var ps=[...e.querySelectorAll('p')];var p=ps.find(p=>/^HD:/.test(p.textContent));p.textContent='HD: SOPRO CARDÍACO';e.dispatchEvent(new Event('input'));})()`);
+    await clickChk('eco');
+    if(await pilhaIds()!=='mapa,holter') throw new Error('t102: desmarcar eco: '+await pilhaIds());
+    await clickChk('eco');
+    if(!/HD: SOPRO CARDÍACO/.test(await pilhaTxt(0))) throw new Error('t102: HD editado perdido: '+await pilhaTxt(0));
+    // nome editado numa página vale para as outras
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));p.textContent='NOME: P. EXEMPLO DOIS';e.dispatchEvent(new Event('input'));})()`);
+    const nomes=await evalFn(`[...document.querySelectorAll('#pilha .page .editor-pilha')].map(e=>{var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));return p?p.textContent:'';}).join('|')`);
+    if(nomes!=='NOME: P. EXEMPLO DOIS|NOME: P. EXEMPLO DOIS|NOME: P. EXEMPLO DOIS') throw new Error('t102: nome compartilhado entre páginas: '+nomes);
+    if(!/HD: SOPRO CARDÍACO/.test(await pilhaTxt(0))) throw new Error('t102: sincronizar nome apagou edição');
+    // data no rodapé das páginas de exame
+    const rod=await evalFn(`[...document.querySelectorAll('#pilha .page .data-pilha')].map(d=>/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(d.textContent.trim())&&d.closest('.page').classList.contains('exame')&&getComputedStyle(d).position==='absolute').join()`);
+    if(rod!=='true,true,true') throw new Error('t102: data no rodapé: '+rod);
+    await evalFn(`window.__printed=0;window.print=function(){window.__printed++;};document.getElementById('bimp-sel').click()`);
+    if(await evalFn(`document.querySelectorAll('#impressao .page').length`)!==3) throw new Error('t102: imprimir selecionados 3 páginas');
+    const impT=await evalFn(`document.getElementById('impressao').innerText`);
+    if(!/HD: SOPRO CARDÍACO/.test(impT)||!/HD: PALPITAÇÕES\?/.test(impT)) throw new Error('t102: impressão sem edições');
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    await evalFn(`window.__ultimoDownload=null;document.getElementById('bdl-sel').click()`); await sleep(300);
+    if(!/^exames-selecionados-/.test(await evalFn(`window.__ultimoDownload`)||'')) throw new Error('t102: baixar selecionados');
+    // "Todos" marca todos; desmarcar todos
+    await evalFn(`document.getElementById('chk-todos').click()`);
+    if((await pilhaIds()).split(',').length!==10) throw new Error('t102: Todos: '+await pilhaIds());
+    await evalFn(`document.getElementById('chk-todos').click()`);
+    if(await evalFn(`document.querySelectorAll('#pilha .page').length`)!==1 || (await pilhaTxt(0)).replace(/\|/g,'').trim()!=='') throw new Error('t102: desmarcar todos deixa em branco');
+    // voltar para outra aba tira a pilha
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    if(await evalFn(`document.body.classList.contains('pilha-ativa')`)) throw new Error('pilha não deveria aparecer nos receituários');
+    console.log('OK t102 exames: marcar mostra, 3 em sequência, HD mantido, nome compartilhado, rodapé, selecionados, Todos');
+    }
+
+    // ---- t101/t102: digitar nas páginas da pilha, medicamentos, botões principais ----
+    {
+    const clickChk = id => evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    const pilhaIds = () => evalFn(`[...document.querySelectorAll('#pilha .page')].map(p=>p.dataset.tipo).join()`);
+    const ptxt = id => evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="${id}"] .editor-pilha');return e?e.innerText.replace(/\\s*\\n\\s*/g,'|'):'sem'})()`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await clickChk('eco'); await clickChk('mapa');
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=[...e.querySelectorAll('p')].find(p=>/^HD:/.test(p.textContent));e.focus();var r=document.createRange();r.selectNodeContents(p);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
+    await ev('Input.insertText',{text:' teste digitado'});
+    await sleep(100);
+    if(!/HD: .*TESTE DIGITADO/.test(await ptxt('mapa'))) throw new Error('digitação na pilha: '+await ptxt('mapa'));
+    await clickChk('mapa'); await clickChk('mapa');
+    if(!/TESTE DIGITADO/.test(await ptxt('mapa'))) throw new Error('digitação perdida ao desmarcar/remarcar: '+await ptxt('mapa'));
+    // botão principal Baixar Word com 2 marcados -> docx com 2 páginas
+    await evalFn(`window.__ultimoDownload=null;document.getElementById('bdocx').click()`); await sleep(300);
+    const dlMain=await evalFn(`window.__ultimoDownload`);
+    if(!/^exames-selecionados-/.test(dlMain||'')) throw new Error('Baixar Word principal com 2 marcados: '+dlMain);
+    // imprimir principal (Ctrl+P): pilha com quebra de página
+    await ev('Emulation.setEmulatedMedia',{media:'print'});
+    const pdfP=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:8.27,paperHeight:11.69});
+    await ev('Emulation.setEmulatedMedia',{media:'screen'});
+    fs.writeFileSync('/tmp/dcs-previas/t102-exames-2-marcados-impressao.pdf',Buffer.from(pdfP.data,'base64'));
+    const npag=await evalFn(`(async()=>0)()`,true);
+    // prescrições: medicamentos da oral quando a oral está na pilha
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    await clickChk('noripurum');
+    if(await evalFn(`document.getElementById('medicamentos').classList.contains('oculto')`)!==true) throw new Error('medicamentos não deveriam aparecer só com noripurum');
+    await clickChk('vitd-b12-mg');
+    if(await pilhaIds()!=='vitd-b12-mg,noripurum') throw new Error('oral + noripurum: '+await pilhaIds());
+    if(await evalFn(`document.getElementById('medicamentos').classList.contains('oculto')`)) throw new Error('medicamentos deveriam aparecer com a oral marcada');
+    await evalFn(`document.querySelector('#lista-med input[data-med="mecobalamina"]').click()`);
+    let t1=await ptxt('vitd-b12-mg');
+    if(/MECOBALAMINA/.test(t1)||!/COLECALCIFEROL/.test(t1)||!/MAGNEN/.test(t1)) throw new Error('desligar mecobalamina na pilha: '+t1);
+    await evalFn(`document.querySelector('#lista-med input[data-med="mecobalamina"]').click()`);
+    t1=await ptxt('vitd-b12-mg');
+    if(!(t1.indexOf('COLECALCIFEROL')<t1.indexOf('MECOBALAMINA')&&t1.indexOf('MECOBALAMINA')<t1.indexOf('MAGNEN'))) throw new Error('religar mecobalamina na pilha: '+t1);
+    if(!/NORIPURUM OU FERROPURUM/.test(await ptxt('noripurum'))) throw new Error('noripurum alterado pelos medicamentos');
+    await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    console.log('OK t101/t102 extras: digitação na pilha mantida, Baixar Word principal, medicamentos da oral na pilha');
+    }
+
+    // ---- regressão do nome compartilhado com as páginas do checklist (56741eb) ----
+    {
+    const digitarNome = async (sel, texto) => {
+      await evalFn(`(function(){var e=document.querySelector(${JSON.stringify(sel)});var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));e.focus();var r=document.createRange();r.selectNodeContents(p);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
+      await ev('Input.insertText',{text:texto}); await sleep(150);
+    };
+    const clickChk = id => evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    const nomesTela = () => evalFn(`(function(){var pil=document.body.classList.contains('pilha-ativa');var eds=pil?[...document.querySelectorAll('#pilha .editor-pilha')]:[document.getElementById('editor')];var ids=pil?[...document.querySelectorAll('#pilha .page')].map(p=>p.dataset.tipo):[document.getElementById('tipo').value];return eds.map(function(e,i){var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));return ids[i]+'='+(p?p.textContent:'(sem NOME)');}).join(';');})()`);
+    const esperar = async (esperado, rotulo) => { const v=await nomesTela(); if(v!==esperado) throw new Error('nome compartilhado ('+rotulo+'): '+v+' | esperado '+esperado); };
+    const docxTexto = async (btn) => {
+      await evalFn(`(function(){window.__docxB64=null;if(!window.__hookBlob){window.__hookBlob=true;var oc=URL.createObjectURL;URL.createObjectURL=function(b){try{b.arrayBuffer().then(function(ab){var u=new Uint8Array(ab),s='';for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);window.__docxB64=btoa(s);});}catch(e){}return oc.call(URL,b);};}})()`);
+      await evalFn(`window.__docxB64=null;document.getElementById('${btn}').click()`); await sleep(600);
+      const b64 = await evalFn(`window.__docxB64`);
+      if(!b64) throw new Error('docx não gerado: '+btn);
+      fs.writeFileSync('/tmp/nome-docx.docx', Buffer.from(b64,'base64'));
+      const { execSync } = require('child_process');
+      return execSync('unzip -p /tmp/nome-docx.docx word/document.xml').toString().replace(/<[^>]+>/g,'');
+    };
+    const pdfTexto = async () => {
+      await ev('Emulation.setEmulatedMedia',{media:'print'});
+      const pdf=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:8.27,paperHeight:11.69});
+      await ev('Emulation.setEmulatedMedia',{media:'screen'});
+      fs.writeFileSync('/tmp/nome-print.pdf', Buffer.from(pdf.data,'base64'));
+      const { execSync } = require('child_process');
+      return { t: execSync('pdftotext -layout /tmp/nome-print.pdf -').toString(), n: +execSync('pdfinfo /tmp/nome-print.pdf').toString().match(/Pages:\s+(\d+)/)[1] };
+    };
+    const conta = (t, re) => (t.match(re)||[]).length;
+    await evalFn(`document.getElementById('blimpar').click()`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await clickChk('eco');
+    await digitarNome('#pilha .editor-pilha','P. EXEMPLO');
+    await esperar('eco=NOME: P. EXEMPLO','digitado na página do eco');
+    await clickChk('mapa');
+    await esperar('mapa=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','marcar mapa');
+    await clickChk('holter');
+    await esperar('holter=NOME: P. EXEMPLO;mapa=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','marcar holter');
+    let dx = await docxTexto('bdl-sel');
+    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx selecionados exames sem o nome em 3 páginas: '+conta(dx,/NOME: P\. EXEMPLO/g));
+    dx = await docxTexto('bdocx');
+    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx principal exames sem o nome em 3 páginas');
+    let pr = await pdfTexto();
+    if(pr.n!==3 || conta(pr.t,/NOME: P\. EXEMPLO/g)!==3) throw new Error('impressão exames: páginas '+pr.n+' nomes '+conta(pr.t,/NOME: P\. EXEMPLO/g));
+    // desmarcar e remarcar
+    await clickChk('mapa'); await clickChk('mapa');
+    await esperar('mapa=NOME: P. EXEMPLO;holter=NOME: P. EXEMPLO;eco=NOME: P. EXEMPLO','mapa desmarcado e remarcado');
+    // prescrições
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    await clickChk('vitd-b12-mg'); await clickChk('b12-injetavel'); await clickChk('noripurum');
+    await esperar('noripurum=NOME: P. EXEMPLO;b12-injetavel=NOME: P. EXEMPLO;vitd-b12-mg=NOME: P. EXEMPLO','prescrições marcadas');
+    dx = await docxTexto('bdl-sel');
+    if(conta(dx,/NOME: P\. EXEMPLO/g)!==3) throw new Error('docx selecionados prescrições sem o nome em 3 páginas');
+    pr = await pdfTexto();
+    if(pr.n!==3 || conta(pr.t,/NOME: P\. EXEMPLO/g)!==3) throw new Error('impressão prescrições: páginas '+pr.n+' nomes '+conta(pr.t,/NOME: P\. EXEMPLO/g));
+    // digitar na página do meio das prescrições
+    await digitarNome('#pilha .page[data-tipo="b12-injetavel"] .editor-pilha',' DOIS');
+    await esperar('noripurum=NOME: P. EXEMPLO DOIS;b12-injetavel=NOME: P. EXEMPLO DOIS;vitd-b12-mg=NOME: P. EXEMPLO DOIS','página do meio');
+    // TIPO
+    await evalFn(`(function(){var s=document.getElementById('tipo');s.value='noripurum';s.dispatchEvent(new Event('change'));})()`);
+    await esperar('noripurum=NOME: P. EXEMPLO DOIS;b12-injetavel=NOME: P. EXEMPLO DOIS;vitd-b12-mg=NOME: P. EXEMPLO DOIS','troca de TIPO');
+    // receituários e atendimentos (risco)
+    await evalFn(`ReceituarioUI.setAba('receituarios')`);
+    await esperar('receita=NOME: P. EXEMPLO DOIS','receituários');
+    dx = await docxTexto('bdocx');
+    if(conta(dx,/NOME: P\. EXEMPLO DOIS/g)!==1) throw new Error('docx individual da receita sem o nome');
+    await evalFn(`ReceituarioUI.setTipo('atendimento')`);
+    await esperar('atendimento=NOME: P. EXEMPLO DOIS','atendimento');
+    await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-m')`);
+    await esperar('risco-cirurgico-m=NOME: P. EXEMPLO DOIS','risco cirúrgico M');
+    // exames + controle de PA
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await clickChk('controle-de-pa');
+    await esperar('controle-de-pa=NOME: P. EXEMPLO DOIS;mapa=NOME: P. EXEMPLO DOIS;holter=NOME: P. EXEMPLO DOIS;eco=NOME: P. EXEMPLO DOIS','controle de PA marcado depois');
+    // desmarcar tudo: tela em branco; remarcar traz o nome
+    await evalFn(`(function(){var t=document.getElementById('chk-todos');t.click();if(t.checked||t.indeterminate)t.click();})()`);
+    if(await evalFn(`ReceituarioUI.examesSelecionados().length`)!==0) throw new Error('desmarcar todos');
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='P. EXEMPLO DOIS') throw new Error('desmarcar todos não pode apagar o nome da sessão');
+    await clickChk('labs');
+    await esperar('labs=NOME: P. EXEMPLO DOIS','remarcar depois de desmarcar todos');
+    // nada em storage
+    const st = await evalFn(`(function(){var o=[];for(var i=0;i<localStorage.length;i++)o.push(localStorage.getItem(localStorage.key(i)));for(var j=0;j<sessionStorage.length;j++)o.push(sessionStorage.getItem(sessionStorage.key(j)));return o.join('|');})()`);
+    if(/EXEMPLO/.test(st)) throw new Error('nome não pode ir para storage');
+    // Limpar zera
+    await evalFn(`document.getElementById('blimpar').click()`);
+    if(await evalFn(`ReceituarioUI.nomeSessao()`)!=='') throw new Error('Limpar deveria zerar o nome');
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    await clickChk('noripurum');
+    await esperar('noripurum=NOME: ','depois de Limpar');
+    await evalFn(`(function(){var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();})()`);
+    // devolve o nome usado pelos testes seguintes
+    await evalFn(`ReceituarioUI.setAba('exames');ReceituarioUI.setTipo('eco')`);
+    await digitarNome('#editor','P. EXEMPLO');
+    console.log('OK nome compartilhado com as páginas do checklist: digitado na pilha e no meio, marcar/desmarcar/remarcar, abas, TIPO, docx e impressão, Limpar');
+    }
+
+    // ---- t106: clicar no nome do item na lista à esquerda mostra o pedido na tela principal ----
+    {
+    const estadoT = () => evalFn(`(function(){var pil=document.body.classList.contains('pilha-ativa');return 'marcados=['+ReceituarioUI.examesSelecionados().join()+'] tela='+(pil?([...document.querySelectorAll('#pilha .page')].map(p=>p.querySelector('.editor-pilha').isContentEditable?p.dataset.tipo:'(branco)').join()):'(folha '+document.getElementById('tipo').value+')');})()`);
+    const cliqueLinha = async (id, alvo) => {
+      const p = await evalFn(`(function(){var cb=document.querySelector('#lista-check input[value="${id}"]');var el=${alvo==='cb'?'cb':'cb.closest("label").querySelector(".nome-item")'};var r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+      await ev('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',clickCount:1});
+      await ev('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1});
+      await sleep(500);
+    };
+    const confere = async (esp, rot) => { const v=await estadoT(); if(v!==esp) throw new Error('t106 ('+rot+'): '+v+' | esperado '+esp); };
+    const desmarcaTudo = () => evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    await desmarcaTudo();
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await cliqueLinha('mapa','nome');
+    await confere('marcados=[mapa] tela=mapa','clique no nome MAPA');
+    await cliqueLinha('eco','nome');
+    await confere('marcados=[eco,mapa] tela=eco,mapa','clique no nome Ecocardiograma');
+    await cliqueLinha('mapa','nome');
+    await confere('marcados=[mapa,eco] tela=mapa,eco','2º clique no nome MAPA não desmarca e leva o MAPA ao topo (t113)');
+    const rolou = await evalFn(`Math.round(window.scrollY)`);
+    if(rolou>5) throw new Error('t113: clicar no nome MAPA deveria rolar até o topo: scrollY='+rolou);
+    const visivel = await evalFn(`(function(){var r=document.querySelector('#pilha .page[data-tipo="mapa"]').getBoundingClientRect();return r.top>=0&&r.top<window.innerHeight;})()`);
+    if(!visivel) throw new Error('t106: página do MAPA não ficou visível');
+    await evalFn(`window.scrollTo(0,0)`);
+    await cliqueLinha('mapa','cb');
+    await confere('marcados=[eco] tela=eco','checkbox MAPA desmarca');
+    await cliqueLinha('eco','cb');
+    await confere('marcados=[] tela=(branco)','checkbox ECO desmarca');
+    // Todos continua
+    await evalFn(`document.getElementById('chk-todos').click()`);
+    if(await evalFn(`ReceituarioUI.examesSelecionados().length`)!==10) throw new Error('t106: Todos');
+    await desmarcaTudo();
+    // prescrições padrão: mesmo comportamento
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    await cliqueLinha('noripurum','nome');
+    await confere('marcados=[noripurum] tela=noripurum','prescrições: nome NORIPURUM');
+    await cliqueLinha('vitd-b12-mg','nome');
+    await confere('marcados=[vitd-b12-mg,noripurum] tela=vitd-b12-mg,noripurum','prescrições: nome oral');
+    await cliqueLinha('noripurum','nome');
+    await confere('marcados=[noripurum,vitd-b12-mg] tela=noripurum,vitd-b12-mg','prescrições: 2º clique no nome não desmarca e leva ao topo (t113)');
+    await desmarcaTudo();
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    console.log('OK t106 clique no nome da lista: MAPA e Ecocardiograma aparecem, 2º clique só rola, checkbox desmarca, Todos e prescrições');
+    }
+
+    // ---- t113: o último marcado vem primeiro (topo), nas duas listas ----
+    {
+    const pilhaT = () => evalFn(`[...document.querySelectorAll('#pilha .page')].map(p=>p.querySelector('.editor-pilha').isContentEditable?p.dataset.tipo:'(branco)').join()`);
+    const cb = id => evalFn(`document.querySelector('#lista-check input[value="${id}"]').click()`);
+    const nome = async id => {
+      const p = await evalFn(`(function(){var cb=document.querySelector('#lista-check input[value="${id}"]');var el=cb.closest("label").querySelector(".nome-item");el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+      await ev('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',clickCount:1});
+      await ev('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1});
+      await sleep(700);
+    };
+    const conf = async (esp, rot) => { const v=await pilhaT(); if(v!==esp) throw new Error('t113 ('+rot+'): '+v+' | esperado '+esp); };
+    const ordemPaginas = async () => {
+      await ev('Emulation.setEmulatedMedia',{media:'print'});
+      const pdf=await ev('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,paperWidth:8.27,paperHeight:11.69});
+      await ev('Emulation.setEmulatedMedia',{media:'screen'});
+      fs.writeFileSync('/tmp/t113-print.pdf', Buffer.from(pdf.data,'base64'));
+      const { execSync } = require('child_process');
+      const t=execSync('pdftotext -layout /tmp/t113-print.pdf -').toString().split('\f');
+      return t.map(pg=>/ECOCARDIOGRAMA TRANSTOR/.test(pg)?'eco':/\bMAPA\b/.test(pg)?'mapa':/HOLTER/.test(pg)?'holter':'-').filter(x=>x!=='-').join();
+    };
+    const docxOrdem = async (btn) => {
+      await evalFn(`(function(){window.__docxB64=null;if(!window.__hookBlob){window.__hookBlob=true;var oc=URL.createObjectURL;URL.createObjectURL=function(b){try{b.arrayBuffer().then(function(ab){var u=new Uint8Array(ab),s='';for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);window.__docxB64=btoa(s);});}catch(e){}return oc.call(URL,b);};}})()`);
+      await evalFn(`window.__docxB64=null;document.getElementById('${btn}').click()`); await sleep(700);
+      const b64 = await evalFn(`window.__docxB64`);
+      if(!b64) throw new Error('t113: docx não gerado: '+btn);
+      fs.writeFileSync('/tmp/t113.docx', Buffer.from(b64,'base64'));
+      const { execSync } = require('child_process');
+      const x=execSync('unzip -p /tmp/t113.docx word/document.xml').toString().replace(/<[^>]+>/g,'');
+      const pos=[['eco',x.indexOf('ECOCARDIOGRAMA TRANSTOR')],['mapa',x.indexOf('SOLICITO:MAPA')],['holter',x.indexOf('HOLTER')]].filter(p=>p[1]>=0).sort((a,b)=>a[1]-b[1]);
+      return pos.map(p=>p[0]).join();
+    };
+    await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await cb('mapa'); await sleep(200);
+    await cb('eco'); await sleep(200);
+    await conf('eco,mapa','marcar MAPA depois ECO');
+    await evalFn(`window.scrollTo(0,600)`); await sleep(200);
+    await nome('mapa');
+    await conf('mapa,eco','reclicar no nome MAPA');
+    const sy=await evalFn(`Math.round(window.scrollY)`);
+    if(sy>5) throw new Error('t113: reclicar no nome deveria rolar até o topo: scrollY='+sy);
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var p=[...e.querySelectorAll('p')].find(p=>/^NOME:/.test(p.textContent));p.textContent='NOME: P. EXEMPLO';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await sleep(200);
+    await shot('t113-ordem.png');
+    // impressão, baixar selecionados e docx do topo na mesma ordem da tela
+    await evalFn(`window.print=function(){};document.getElementById('bprint').click()`);
+    let o=await ordemPaginas();
+    if(o!=='mapa,eco') throw new Error('t113: Imprimir do topo fora da ordem da tela: '+o);
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    o=await docxOrdem('bdocx');
+    if(o!=='mapa,eco') throw new Error('t113: Baixar Word do topo fora da ordem da tela: '+o);
+    o=await docxOrdem('bdl-sel');
+    if(o!=='mapa,eco') throw new Error('t113: Baixar selecionados fora da ordem da tela: '+o);
+    await evalFn(`window.print=function(){};document.getElementById('bimp-sel').click()`);
+    o=await ordemPaginas();
+    if(o!=='mapa,eco') throw new Error('t113: Imprimir selecionados fora da ordem da tela: '+o);
+    await evalFn(`window.dispatchEvent(new Event('afterprint'))`);
+    // desmarcar ECO e marcar de novo: ECO volta ao topo
+    await cb('eco'); await sleep(150);
+    await conf('mapa','desmarcar ECO');
+    await cb('eco'); await sleep(150);
+    await conf('eco,mapa','remarcar ECO');
+    // edição e nome compartilhado preservados ao reordenar
+    await evalFn(`(function(){var e=document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha');var ps=[...e.querySelectorAll('p')];var p=ps.find(p=>/^HD:/.test(p.textContent));p.textContent='HD: HAS REFRATÁRIA';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await sleep(150);
+    await nome('mapa');
+    await conf('mapa,eco','reclicar MAPA no topo');
+    if(!/HAS REFRATÁRIA/.test(await evalFn(`document.querySelector('#pilha .page[data-tipo="mapa"] .editor-pilha').innerText`))) throw new Error('t113: edição do HD perdida ao reordenar');
+    // Todos: ordem padrão
+    await evalFn(`document.getElementById('chk-todos').click()`); await sleep(200);
+    const todos=await pilhaT();
+    const padrao=await evalFn(`[...document.querySelectorAll('#lista-check input')].map(c=>c.value).join()`);
+    if(todos!==padrao) throw new Error('t113: Todos deveria manter a ordem padrão: '+todos+' | '+padrao);
+    await evalFn(`document.getElementById('chk-todos').click()`); await sleep(200);
+    // Prescrições padrão
+    await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    await evalFn(`ReceituarioUI.setAba('prescricoes')`);
+    await cb('noripurum'); await sleep(150);
+    await cb('vitd-b12-mg'); await sleep(150);
+    await conf('vitd-b12-mg,noripurum','prescrições: noripurum depois oral');
+    await nome('noripurum');
+    await conf('noripurum,vitd-b12-mg','prescrições: reclicar noripurum');
+    await evalFn(`(function(){['exames','prescricoes'].forEach(function(ab){ReceituarioUI.setAba(ab);var t=document.getElementById('chk-todos');if(t.checked||t.indeterminate)t.click();if(t.checked||t.indeterminate)t.click();});})()`);
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    console.log('OK t113 último marcado no topo: MAPA/ECO, reclicar nome leva ao topo e rola ao topo, imprimir/baixar/docx na ordem da tela, edição mantida, Todos padrão, prescrições');
+    }
+
+    // ---- t115: botão escrito/numérico decide pela maioria dos blocos ----
+    {
+      const T112=['-D-PREV 7000','','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','CLONAZEPAM 2MG NOITE','','-OLANZAPINA','','TOMAR 01 COMPRIMIDO PELA MANHÃ','','-ALENDRONATO DE SÓDIO','','TOMAR 01 COMPRIMIDO UMA VEZ POR SEMANA','','-ROSUVASTATINA 10MG','','TOMAR 01 COMPRIMIDO À NOITE'];
+      await evalFn(`ReceituarioUI.setAba('receituarios')`);
+      await evalFn(`ReceituarioUI.setTipo('receita')`);
+      await evalFn(`ReceituarioUI.preencher(${JSON.stringify(['NOME: P. EXEMPLO','',...T112])})`);
+      const rot0=await evalFn(`ReceituarioUI.rotuloPosologia()`);
+      if(rot0!=='Posologia numérica') throw new Error('t115: maioria escrita, botão deveria ser Posologia numérica: '+rot0);
+      await evalFn(`document.getElementById('bposo').click()`);
+      const c1=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
+      const espN=['NOME: P. EXEMPLO','USO ORAL CONTÍNUO:','D-PREV 7000 1 COMPRIMIDO 1X/SEMANA','CLONAZEPAM 2MG 0-0-1','OLANZAPINA 1-0-0','ALENDRONATO DE SÓDIO 1 COMPRIMIDO 1X/SEMANA','ROSUVASTATINA 10MG 0-0-1'];
+      if(espN.some(e=>!c1.includes(e))||c1.some(l=>/^-|TOMAR/.test(l))) throw new Error('t115: 1 clique no t112 deveria dar tudo numérico:\n'+c1.join('\n'));
+      if(await evalFn(`ReceituarioUI.rotuloPosologia()`)!=='Posologia escrita') throw new Error('t115: depois da numérica o botão deveria ser Posologia escrita');
+      await evalFn(`document.getElementById('bposo').click()`);
+      const c2=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
+      if(c2.filter(l=>/^-/.test(l)).length!==5||c2.some(l=>/\d-\d-\d|1X\/SEMANA/.test(l))||!c2.includes('TOMAR 01 COMPRIMIDO À NOITE')) throw new Error('t115: 2º clique deveria dar tudo escrito:\n'+c2.join('\n'));
+      // colar o texto do t112 (paste): com a regra da maioria, sai numérico de uma vez
+      await evalFn(`ReceituarioUI.preencher(['NOME: P. EXEMPLO',''])`);
+      await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var r=document.createRange();r.selectNodeContents(ed);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);})()`);
+      await evalFn(`ReceituarioUI.colar(${JSON.stringify(T112.join('\n'))})`);
+      const cp=(await evalFn(`ReceituarioUI.ler()`)).map(x=>x.trim()).filter(Boolean);
+      if(espN.some(e=>!cp.includes(e))||cp.some(l=>/^-|TOMAR/.test(l))) throw new Error('t115: colar o t112 deveria dar tudo numérico:\n'+cp.join('\n'));
+      console.log('OK t115 maioria: t112 (4 escritos, 1 solto) → 1 clique tudo numérico → 2º clique tudo escrito; colar → numérico');
+    }
+
+    // ---- Risco cirúrgico ----
+    await evalFn(`ReceituarioUI.setAba('atendimentos')`);
+    if(await evalFn(`[...document.querySelectorAll('#tipo option')].map(o=>o.value).join()`)!=='consulta-m,consulta-f,atendimento,risco-cirurgico-f,risco-cirurgico-m') throw new Error('riscos na aba atendimentos');
+    await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-f')`);
+    const rf=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
+    if(!/^NOME: P\. EXEMPLO\|/.test(rf)||!/ENCAMINHADA/.test(rf)||!/ESCORE DE LEE:/.test(rf)||!/_{10,}/.test(rf)||!/CONGONHAL, /.test(rf)) throw new Error('risco F: '+rf);
+    const rfFmt=await evalFn(`(function(){var ps=[...document.querySelectorAll('#editor p')];var t=ps.find(p=>p.textContent==='RISCO CIRÚRGICO');var d=ps.filter(p=>getComputedStyle(p).backgroundColor==='rgb(255, 255, 0)').length;var q=ps.filter(p=>p.classList.contains('qpag')).length;return getComputedStyle(t).textAlign+'|'+d+'|'+q;})()`);
+    if(rfFmt!=='center|2|1') throw new Error('risco F formatação: '+rfFmt);
+    if(await evalFn(`ReceituarioUI.nomeArquivo()`)!=='risco-cirurgico-f-'+hojeR+'.docx') throw new Error('arquivo risco: '+await evalFn(`ReceituarioUI.nomeArquivo()`));
+    await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-m')`);
+    const rm=await evalFn(`ReceituarioUI.ler().map(l=>Receituario.semMarcas(l)).join('|')`);
+    if(!/ENCAMINHADO PARA/.test(rm)||/ENCAMINHADA/.test(rm)) throw new Error('risco M: '+rm);
+    await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-f')`);
+    await shot('risco-cirurgico-f-editor.png');
+    await evalFn(`ReceituarioUI.setTipo('risco-cirurgico-m')`);
+    await shot('risco-cirurgico-m-editor.png');
+    console.log('OK risco cirúrgico F/M no editor');
+
+    // pasta: mock da File System Access API
+    await evalFn(`(function(){
+      window.__pasta={arquivos:{}};
+      function mkDir(nome){return {kind:'directory',name:nome,
+        queryPermission:async()=>window.__perm||'granted', requestPermission:async()=>{window.__pediuPerm=true;return window.__permReq||'granted';},
+        getFileHandle:async(n,o)=>{ if(window.__pasta.arquivos[n]) return {createWritable:async()=>({write:async b=>{window.__pasta.arquivos[n]=b.size;},close:async()=>{}})};
+          if(!o||!o.create) throw new DOMException('não existe','NotFoundError');
+          window.__pasta.arquivos[n]=0; return {createWritable:async()=>({write:async b=>{window.__pasta.arquivos[n]=b.size;},close:async()=>{}})}; } };}
+      window.showDirectoryPicker=async()=>{ var real=await navigator.storage.getDirectory(); window.__opfs=real; return real; };
+    })()`);
+    await evalFn(`document.getElementById('bpasta').click()`);
+    await sleep(300);
+    console.log('opfs:', await evalFn(`window.__opfs?window.__opfs.name:'sem opfs'`), '| suporta:', await evalFn(`typeof window.showDirectoryPicker`), '| seguro:', await evalFn(`window.isSecureContext`), '| msg:', await evalFn(`document.getElementById('msg').textContent`));
+    if(!/^Pasta: /.test(await evalFn(`document.getElementById('pasta-nome').textContent`))) throw new Error('nome da pasta não apareceu');
+    if(await evalFn(`document.getElementById('bpasta').textContent`)!=='Trocar pasta') throw new Error('botão deveria virar Trocar pasta');
+    await evalFn(`ReceituarioUI.setTipo('mapa');(function(){var p=Receituario.estrutura('mapa').slice();p[0]='NOME: P. EXEMPLO';ReceituarioUI.preencher(p);})()`);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(300);
+    const arqs=await evalFn(`(async()=>{ if(!window.__opfs) return 'sem-opfs'; var out=[]; for await (var e of window.__opfs.values()){ out.push(String(e&&e.name)); } return out.sort().join(',')||'vazio'; })()`,true);
+    console.log('ARQS=',arqs);
+    const hojeP=await evalFn(`Receituario.dataHoje().split('/').join('-')`);
+    const esp=[`mapa-${hojeP} (2).docx`,`mapa-${hojeP} (3).docx`,`mapa-${hojeP}.docx`].join();
+    if(arqs!==esp) throw new Error('sufixos (2), (3) esperados: '+arqs+' vs '+esp);
+    // reload: handle persistido em IndexedDB
+    await evalFn(`ReceituarioUI.setAba('exames')`);
+    await ev('Page.reload',{ignoreCache:false}); await sleep(1500);
+    const idbHandle=await evalFn(`new Promise(r=>{var q=indexedDB.open('padrao-softclyn-config',1);q.onsuccess=()=>{var db=q.result;var tx=db.transaction('config','readonly');var g=tx.objectStore('config').get('pasta');g.onsuccess=()=>r(g.result?('kind='+g.result.kind+' nome='+g.result.name):'vazio');};q.onerror=()=>r('erro');})`,true);
+    console.log('handle guardado no IndexedDB:', idbHandle, '| rótulo após recarregar:', await evalFn(`document.getElementById('pasta-nome').textContent||'(vazio)'`));
+    // permissão negada → download normal
+    await evalFn(`(function(){
+      window.__ultimoDownload=null;
+      var orig=HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click=function(){ if(this.download) window.__ultimoDownload=this.download; return orig.call(this); };
+      FileSystemHandle.prototype.queryPermission=async function(){ return 'denied'; };
+      FileSystemHandle.prototype.requestPermission=async function(){ return 'denied'; };
+    })()`);
+    await evalFn(`document.getElementById('bdocx').click()`); await sleep(400);
+    if(!(await evalFn(`window.__ultimoDownload`))) throw new Error('permissão negada deveria cair no download normal');
+    const idbKeys=await evalFn(`new Promise(r=>{var q=indexedDB.open('padrao-softclyn-config',1);q.onsuccess=()=>{var db=q.result;var tx=db.transaction('config','readonly');var g=tx.objectStore('config').getAllKeys();g.onsuccess=()=>r(g.result.join());};})`,true);
+    if(idbKeys!=='pasta') throw new Error('IndexedDB deveria guardar só o handle da pasta: '+idbKeys);
+    console.log('OK pasta: escolher, salvar direto, sufixo (2)(3), persistir handle, permissão negada → download');
+
+    const origHtml=fs.readFileSync(path.join(SITE_DIR,'index.html'),'utf8');
+    siteState.indexOverride=origHtml.replace('</body>','<script>window.__DOC_VER="nova";</script></body>');
+    await ev('Network.emulateNetworkConditions', { offline:false, latency:0, downloadThroughput:-1, uploadThroughput:-1 });
+    await ev('Page.reload', { ignoreCache:false });
+    await ev('Page.loadEventFired').catch(()=>{});
+    await sleep(1200);
+    const ver=await evalFn(`window.__DOC_VER||''`);
+    if(ver!=='nova') throw new Error('online deveria servir a versão nova: '+ver);
+    const onApi=await evalFn(`(typeof ReceituarioUI!=='undefined')?'ok':'sem API'`);
+    if(onApi!=='ok') throw new Error('após a versão nova o editor quebrou');
+    console.log('OK online serve a versão nova');
+
+    // ---- t117: layout de celular (≤ 768px) sem rolagem horizontal ----
+    {
+      const medir=`(function(){var de=document.documentElement;var W=de.clientWidth;var ruins=[];
+        [].forEach.call(document.querySelectorAll('.bar button, .bar select, .abas button, #checklist:not(.oculto) *, #page, #pilha .page'),function(e){
+          if(!e.getClientRects().length) return; var cs=getComputedStyle(e); if(cs.visibility==='hidden') return;
+          var alvo=e.closest('.abas'); if(alvo&&alvo.scrollWidth>alvo.clientWidth+1) return; // abas roláveis
+          var r=e.getBoundingClientRect(); if(r.width>0&&(r.right>W+1||r.left<-1)) ruins.push((e.id?'#'+e.id:e.tagName+'.'+e.className)+' '+Math.round(r.left)+'..'+Math.round(r.right));
+        });
+        var pg=document.body.classList.contains('pilha-ativa')?document.querySelector('#pilha .page'):document.getElementById('page');
+        var rp=pg.getBoundingClientRect();
+        return {sw:de.scrollWidth,cw:W,bsw:document.body.scrollWidth,sy:scrollY,ruins:ruins,folha:[Math.round(rp.left),Math.round(rp.right)],zoom:getComputedStyle(pg).zoom,chkDir:getComputedStyle(document.querySelector('.stage')).flexDirection};})()`;
+      const casos=[['iPhone 390x844',390,844,3,true],['360x740',360,740,3,true],['tablet 768x1024',768,1024,2,true]];
+      for(const [nome,w,h,dpr,mob] of casos){
+        await ev('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:dpr,mobile:mob});
+        await ev('Emulation.setTouchEmulationEnabled',{enabled:mob});
+        await ev('Page.navigate',{url:SITE+'?m='+Date.now()}); await sleep(1200);
+        // exames (checklist acima da folha)
+        let m=await evalFn(medir);
+        if(m.sw!==m.cw||m.bsw!==m.cw) throw new Error('t117 '+nome+' exames: rolagem horizontal '+JSON.stringify(m));
+        if(m.ruins.length) throw new Error('t117 '+nome+' exames: elementos cortados '+m.ruins.join(', '));
+        if(m.sy!==0) throw new Error('t117 '+nome+': a página abriu rolada ('+m.sy+')');
+        if(m.chkDir!=='column') throw new Error('t117 '+nome+': checklist deveria ficar acima da folha');
+        if(!(m.folha[0]>=0&&m.folha[1]<=m.cw)) throw new Error('t117 '+nome+': folha não cabe na largura '+m.folha);
+        if(!(parseFloat(m.zoom)<1)) throw new Error('t117 '+nome+': folha deveria estar reduzida');
+        // pilha de exames selecionados
+        await evalFn(`(function(){var cbs=document.querySelectorAll('#lista-check input');cbs[1].click();cbs[3].click();})()`); await sleep(500);
+        m=await evalFn(medir);
+        if(m.sw!==m.cw||m.bsw!==m.cw||m.ruins.length||!(m.folha[0]>=0&&m.folha[1]<=m.cw)) throw new Error('t117 '+nome+' pilha: '+JSON.stringify(m));
+        // checklist recolhível
+        await evalFn(`document.getElementById('chk-recolher').click()`); await sleep(200);
+        if(!await evalFn(`document.getElementById('checklist').classList.contains('recolhido')`)) throw new Error('t117 '+nome+': checklist deveria recolher');
+        await evalFn(`document.getElementById('chk-recolher').click()`); await sleep(200);
+        // receituário
+        await evalFn(`ReceituarioUI.setAba('receituarios')`); await evalFn(`ReceituarioUI.setTipo('receita')`); await sleep(300);
+        m=await evalFn(medir);
+        if(m.sw!==m.cw||m.bsw!==m.cw||m.ruins.length||!(m.folha[0]>=0&&m.folha[1]<=m.cw)) throw new Error('t117 '+nome+' receituário: '+JSON.stringify(m));
+        // edição continua funcionando com a folha reduzida
+        await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus({preventScroll:true});var r=document.createRange();r.selectNodeContents(ed);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('insertText',false,'\\nTESTE CELULAR');})()`); await sleep(200);
+        const lido=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+        if(!/TESTE CELULAR/.test(lido)) throw new Error('t117 '+nome+': digitação na folha reduzida falhou');
+      }
+      // volta ao desktop: sem redução e sem o botão de recolher
+      await ev('Emulation.clearDeviceMetricsOverride');
+      await ev('Emulation.setTouchEmulationEnabled',{enabled:false});
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      await ev('Page.navigate',{url:SITE+'?d='+Date.now()}); await sleep(1200);
+      const dk=await evalFn(medir);
+      if(dk.zoom!=='1'||dk.chkDir!=='row') throw new Error('t117 desktop: layout mudou '+JSON.stringify(dk));
+      if(await evalFn(`getComputedStyle(document.getElementById('chk-recolher')).display`)!=='none') throw new Error('t117 desktop: botão de recolher não deveria aparecer');
+      console.log('OK t117 celular: 390, 360 e 768 sem rolagem horizontal, barra/abas inteiras, checklist acima da folha e recolhível, folha A4 reduzida e editável; desktop igual');
+    }
+
+    // ---- t123: sem logo; Copiar para o Softclyn ----
+    {
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      await evalFn(`ReceituarioUI.setTipo('receita')`); await sleep(120);
+      // sem logo: nenhum elemento com imagem de fundo/ <img> na folha, cabeçalho vazio; na impressão idem
+      const logo=await evalFn(`(function(){var r={img:document.querySelectorAll('#page img, #pilha img, .hdr img').length,
+        bg:[].filter.call(document.querySelectorAll('#page *, #pilha *, .hdr, .hdr *'),function(e){return getComputedStyle(e).backgroundImage!=='none';}).length,
+        hdr:[].map.call(document.querySelectorAll('.hdr'),function(e){return e.textContent.trim()+'|'+e.children.length;}).join(','),
+        l:document.querySelectorAll('.l1,.l2,.ln,.logo').length}; return r;})()`);
+      if(logo.img||logo.bg||logo.l||/[^|,]+\|/.test(logo.hdr.replace(/\|0/g,'')) ) throw new Error('t123 logo/cabeçalho: '+JSON.stringify(logo));
+      // texto copiado: captura de navigator.clipboard.write / writeText
+      await evalFn(`(function(){window.__cap=[];
+        window.ClipboardItem=window.ClipboardItem||function(o){this.o=o;};
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          write:function(itens){return Promise.all(itens.map(function(it){var o=it.o||it;var ks=Object.keys(o||{});return Promise.all(ks.map(function(k){return Promise.resolve(o[k]).then(function(b){return b.text().then(function(t){return [k,t];});});}));})).then(function(r){window.__cap.push(r[0]);});},
+          writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();}}});
+        window.ClipboardItem=function(o){this.o=o;};})()`);
+      const esperado=await evalFn(`(function(){var d=ReceituarioUI.ler(); return d.join('\\n');})()`);
+      await evalFn(`document.getElementById('bcopy').click()`); await sleep(400);
+      let cap=await evalFn(`JSON.stringify(window.__cap)`); cap=JSON.parse(cap);
+      if(cap.length!==1) throw new Error('t123 Copiar: nada capturado '+JSON.stringify(cap));
+      const tipos=(cap[0]||[]).map(function(x){return x[0];});
+      // Copiar (padrão): só text/plain, sem HTML
+      const plano=cap[0][0][1];
+      if(tipos.length!==1||tipos[0]!=='text/plain') throw new Error('t123 Copiar padrão deve gravar só text/plain: '+tipos);
+      if(/<|style|font-family|font-size|Calibri|\u00A0|\r|[\u200B-\u200D\uFEFF]/i.test(plano)) throw new Error('t123 texto puro com lixo: '+JSON.stringify(plano));
+      const esperadoPuro=esperado.replace(/\u00A0/g,' ').replace(/^\n+|\n+$/g,'');
+      const norm=function(t){return t.replace(/\n{3,}/g,'\n\n').replace(/^\n+|\n+$/g,'');};
+      if(!plano.startsWith('NOME:')) throw new Error('t123 texto puro não começa em NOME: '+JSON.stringify(plano.slice(0,40)));
+      const linhasPlano=plano.split('\n').filter(Boolean), linhasEd=esperadoPuro.split('\n').filter(Boolean);
+      if(linhasPlano.join('\n')!==linhasEd.join('\n')) throw new Error('t123 texto copiado diferente do editor:\n'+JSON.stringify(linhasPlano)+'\n'+JSON.stringify(linhasEd));
+      // HTML simples: só <p>/<br>, sem style/class/font, e text/plain igual
+      await evalFn(`window.__cap=[]; document.getElementById('bcopyhtml').click()`); await sleep(400);
+      cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
+      const m=Object.fromEntries(cap[0]);
+      if(!m['text/html']||!m['text/plain']) throw new Error('t123 HTML simples sem as duas versões: '+JSON.stringify(Object.keys(m)));
+      if(!/^<p>/.test(m['text/html'])||/style|class|font|<span|<div|<table|face=|size=/i.test(m['text/html'])) throw new Error('t123 HTML simples com formatação: '+m['text/html'].slice(0,200));
+      if(m['text/plain']!==plano) throw new Error('t123 text/plain do HTML simples difere do Copiar padrão');
+      // alternativa sem a API assíncrona: textarea + execCommand('copy') (só text/plain)
+      await evalFn(`(function(){window.__cap=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});window.__exec=null;
+        document.addEventListener('copy',function(e){var t=document.activeElement;window.__exec={tag:t&&t.tagName,val:t&&t.value,sel:String(getSelection())};},true);})()`);
+      await ev('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
+      const pos=await evalFn(`(function(){var r=document.getElementById('bcopy').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+      for(const t of ['mousePressed','mouseReleased']) await ev('Input.dispatchMouseEvent',{type:t,x:pos.x,y:pos.y,button:'left',clickCount:1});
+      await sleep(500);
+      const ex=await evalFn(`JSON.stringify(window.__exec)`);
+      const exo=JSON.parse(ex);
+      if(!exo||exo.tag!=='TEXTAREA'||exo.val!==plano) throw new Error('t123 alternativa execCommand: '+ex);
+      // a folha do editor não é alterada pelo Copiar (continua com a fonte da folha, sem copiar estilos)
+      const sheetFont=await evalFn(`getComputedStyle(document.getElementById('editor')).fontFamily`);
+      console.log('OK t123 sem logo (cabeçalho vazio, sem imagens); Copiar = só text/plain igual ao editor, sem HTML/fonte; HTML simples só com <p>/<br> e mesma versão em texto; alternativa textarea+execCommand; fonte da folha:',sheetFont);
+    }
+
+    client.close();
+    try { chrome.kill('SIGKILL'); } catch (x) {}
+    try { siteServer.close(); } catch (x) {}
+    console.log('CHROME OK');
+    process.exit(0);
+  } catch (e) {
+    console.error('FALHA chrome:', e);
+    try { chrome.kill('SIGKILL'); } catch (x) {}
+    try { siteServer.close(); } catch (x) {}
+    process.exit(1);
+  }
+})();
