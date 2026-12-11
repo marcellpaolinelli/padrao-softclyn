@@ -182,7 +182,27 @@ ok(/caches\.delete/.test(sw),'apaga caches antigos');
 ok(/TIMEOUT\s*=\s*3000/.test(sw),'timeout de 3s');
 ok(/cache:\s*['"]no-store['"]/.test(sw),'fetch ignora cache HTTP');
 ok(!/localStorage/.test(sw)&&!/sessionStorage/.test(sw),'SW sem storage');
-ok(/padrao-softclyn-v6/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+ok(/padrao-softclyn-v7/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+// t140: vendor/ fora do precache, em cache próprio (cache-first) e preservado nas trocas de versão
+ok(/CACHE_VENDOR\s*=\s*'padrao-softclyn-vendor-v1'/.test(sw)&&/k !== CACHE && k !== CACHE_VENDOR/.test(sw),'t140: cache do vendor preservado');
+ok(/\\\/vendor\\\//.test(sw)&&/vendorCacheFirst/.test(sw),'t140: vendor cache-first');
+ok(!/vendor/.test((/PRECACHE\s*=\s*\[[^\]]*\]/.exec(sw)||[''])[0]),'t140: vendor fora do precache');
+{
+  const tplE=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8'), idx=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  ok(/id="banexar"[^>]*title="Anexar PDF ou imagem de exame"/.test(tplE)&&/id="arq-exame" accept="\.pdf,application\/pdf,image\/\*" multiple/.test(tplE),'t140: botão e input de anexo');
+  ok(/@@EXAMESOCR@@/.test(tplE)&&/window\.ExamesOCR|raiz\.ExamesOCR/.test(idx)&&!/@@[A-Z]+@@/.test(idx),'t140: exames-ocr.js embutido no build');
+  ok(/cacheMethod:'none'/.test(tplE),'t140: tesseract sem cache em IndexedDB');
+  ok(!/localStorage|sessionStorage|document\.cookie/.test(tplE),'t140: UI sem storage');
+  { const blocoE=tplE.slice(tplE.indexOf('t140: transcrição'),tplE.indexOf('window.ReceituarioUI={'));
+    ok(blocoE.length>1000&&!blocoE.split('\n').some(l=>/textContent|avisos\.push|msg\(/.test(l)&&/\.name\b/.test(l.replace(/e&&e\.name/g,''))),'t140: nome do arquivo não aparece na conferência'); }
+  ok(/\.conferencia,#ocr-status\{display:none!important\}/.test(tplE),'t140: conferência não imprime');
+  ['vendor/pdfjs/pdf.min.mjs','vendor/pdfjs/pdf.worker.min.mjs','vendor/pdfjs/wasm/openjpeg.wasm','vendor/pdfjs/wasm/jbig2.wasm','vendor/pdfjs/wasm/qcms_bg.wasm','vendor/tesseract/tesseract.min.js','vendor/tesseract/worker.min.js','vendor/tesseract/tesseract-core-lstm.wasm.js','vendor/tesseract/tesseract-core-simd-lstm.wasm.js','vendor/tesseract/tesseract-core-relaxedsimd-lstm.wasm.js','vendor/tesseract/por.traineddata.gz'].forEach(f=>ok(fs.existsSync(path.join(__dirname,'..',f)),'t140: '+f));
+  const eq=(a,b,m)=>{assert.strictEqual(a,b,m);n++};
+  // "x" minúsculo nas pressões (como Marcell anota), LPa continua igual
+  eq(R.up('pa 146x104 / lpa 85 / 2x ao dia'),'PA 146x104 / LPa 85 / 2X AO DIA');
+  ok(/<w:caps w:val="false"\/><\/w:rPr><w:t>x<\/w:t>/.test(R.documentXml?R.documentXml(['MAPA: VIG:146X104*'],R.tipo('conversao')):''),'t140: x minúsculo no Word');
+  eq(R.textoPuro(['-MAPA (25/08/26): VIG:146x104*']).trim(),'-MAPA (25/08/26): VIG:146x104*');
+}
 ok(/index\.html/.test(sw)&&/manifest\.json/.test(sw));
 const tplSw=fs.readFileSync(path.join(__dirname,'../src/tpl.html'),'utf8');
 ok(/serviceWorker\.register\(\s*['"]\.\/sw\.js['"]\s*,\s*\{\s*scope:\s*['"]\.\/['"]\s*\}/.test(tplSw),'registro com escopo relativo');

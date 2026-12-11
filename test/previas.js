@@ -7,7 +7,7 @@ fs.mkdirSync(OUT,{recursive:true});fs.mkdirSync(DIR,{recursive:true});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const srv=http.createServer((q,r)=>{const u=decodeURIComponent(new URL(q.url,'http://x').pathname);const rel=u==='/'?'index.html':u.slice(1);const f=path.resolve(ROOT,rel);
   if(!f.startsWith(ROOT)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}
-  r.writeHead(200,{'Content-Type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.json')?'application/json':f.endsWith('.png')?'image/png':'text/javascript'});fs.createReadStream(f).pipe(r);});
+  r.writeHead(200,{'Content-Type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.json')?'application/json':f.endsWith('.png')?'image/png':f.endsWith('.wasm')?'application/wasm':f.endsWith('.gz')?'application/gzip':'text/javascript'});fs.createReadStream(f).pipe(r);});
 const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',d=>b+=d);r.on('end',()=>{try{res(JSON.parse(b));}catch(e){rej(e);}});}).on('error',rej));
 (async()=>{
   await new Promise(r=>srv.listen(SP,'127.0.0.1',r));
@@ -32,5 +32,16 @@ const get=u=>new Promise((res,rej)=>http.get(u,r=>{let b='';r.on('data',d=>b+=d)
     await ex(`ReceituarioUI.setAba('prescricoes');ReceituarioUI.setTipo('vitd-b12-mg')`);await sleep(300);await shot(`prescricoes-${suf}.png`);
     await ex(`ReceituarioUI.setAba('atendimentos');ReceituarioUI.setTipo('risco-cirurgico-f')`);await sleep(300);await shot(`risco-${suf}.png`);
   }
+  // t140: exame anexado na Conversão (laudos FICTÍCIOS de test/fixtures-exames: PDF digital + PNG)
+  const fx=f=>fs.readFileSync(path.join(ROOT,'test','fixtures-exames',f)).toString('base64');
+  const arq=(f,t)=>`(function(){var s=atob(${JSON.stringify(fx(f))}),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new File([u],'x',{type:'${t}'});})()`;
+  for(const [w,h,mob,suf] of [[1400,1000,false,'desktop'],[390,844,true,'mobile']]){
+    await D(w,h,mob);
+    await ex(`ReceituarioUI.limpar();ReceituarioUI.setAba('conversao')`);await sleep(200);
+    await ex(`ReceituarioUI.anexarArquivos([${arq('lab-ficticio-digital.pdf','application/pdf')},${arq('ecg-ficticio.png','image/png')}])`);
+    await ex(`ReceituarioUI.ajustarEscalaFolha&&ReceituarioUI.ajustarEscalaFolha()`);await sleep(500);
+    await shot(`conversao-exame-${suf}.png`);
+  }
+  await ex(`ReceituarioUI.limpar()`);
   console.log('previas ok');ws.close();ch.kill('SIGKILL');srv.close();process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

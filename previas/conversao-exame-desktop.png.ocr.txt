@@ -1,0 +1,15 @@
+Padrão Softclyn Conversão Exames Atendimentos Receituários Prescrições padrão
+Conferência do exame — 2 à recolher
+avisos
+nao or aacam aa ouve cos dados do -LABS (05/11/26): HMG OK / GLIC:112* / HBA1C:6,1* / CR:1,21 / UR:38 / CT:211* | HDL:49 /
+LDL:135 / NÃO HDL:162 / TRIGL:130 / AU:5,0 / K:4,7 / NA:140 / TSH:2,50 / T4L:1,10 / B12:471
+Arquivo 1 — 1 exame [ VITD:24,0 / FERRITINA:140 ) APOB:110* | LPa:85*
+* LDLe NÃO HDL: referência depende do -ECG (12/11/26): SINUSAL, SAQRS:0, FC:79 BPM
+risco cardiovascular — * não marcado,
+conferir.
+» Mostrar texto extraído
+Arquivo 2 (OCR) — 1 exame
++ Lido por OCR (imagem ou PDF escaneado):
+conferir todos os números e a conclusão
+com o laudo.
+» Mostrar texto extraído

@@ -22,6 +22,8 @@ Igual ao Documentos: abas Exames, Atendimentos, Receituários, Prescrições pad
 ```
 python3 build.py          # gera index.html a partir de src/
 node test/test.js         # lógica, docx sem logo, texto puro/HTML simples
+node test/transcritor.test.js
+node test/exames-ocr.test.js  # transcrição de exames (laudos fictícios)
 node test/chrome-editor.js  # Chromium via CDP (editor, Word, impressão, mobile, cópia)
 ```
 
@@ -48,3 +50,14 @@ Repositório (vazio, sem Pages): `marcellpaolinelli/padrao-softclyn` → URL fut
 - Margens laterais de 20 mm (folha, impressão e Word).
 - Risco cirúrgico sem a linha de assinatura "______".
 - Nova aba **Conversão**, à esquerda de Exames e tela inicial: folha em branco (sem NOME, modelo, checklist ou seletor de tipo), mesma formatação e normalização de colagem; Copiar, Limpar, Word e Imprimir funcionam. Cache `padrao-softclyn-v5`.
+
+## Atualização t140 — transcrever exame anexado (PDF ou imagem)
+
+Aba **Conversão**: botão **Anexar exame** (PDF ou imagem, vários de uma vez), arrastar e soltar sobre a folha ou **Ctrl+V** de print. O texto sai já no padrão das anotações (`-LABS (DD/MM/AA): HMG OK / GLIC:112* / … / LPa:85*`, `-ECG (D): SINUSAL, SÂQRS:0, FC:79 BPM`, `-ECOTT`, `-TE`, `-HOLTER`, `-MAPA`, `-DOPPLER CARÓTIDAS`, `-ANGIOTC CORONÁRIAS`, `-CINTILO`, `-RX TÓRAX`, `-RNM DO CORAÇÃO`, genérico para USG/TC…) e vai direto para a folha (substitui se estiver em branco; senão acrescenta abaixo).
+
+- **100% local.** PDF com texto: pdf.js lê o texto com as coordenadas (linhas refeitas por x/y). PDF escaneado: a página é renderizada a ~200 dpi e passa no OCR. Imagem: cinza + normalização do fundo + contraste + ampliação ~2x, depois OCR (tesseract.js, português). HEIC só abre no Safari; nos outros navegadores aparece um aviso.
+- **Bibliotecas em `vendor/`** (ver `vendor/LEIA-ME.md`), baixadas só no 1º anexo; o service worker (`padrao-softclyn-v7`) guarda `vendor/*` num cache próprio na 1ª utilização → funciona offline depois.
+- **Regras** (em `src/exames-ocr.js`, testável no Node): tudo em maiúsculas exceto `LPa` (e o `x` das pressões, `146x104`); vírgula decimal; sem espaço após `:`; data da coleta/realização (nunca nascimento ou impressão; liberação só como último recurso, com aviso; `()` + aviso quando não há data); `*` só quando o laboratório marca ou a referência foi lida com segurança; `**` para crítico; LDL/não-HDL sem `*` (dependem do risco) e com aviso; valor implausível (erro de OCR) sai com `?` e aviso; nunca inventa conteúdo.
+- **Painel de conferência** (fora da folha; não imprime, não copia, não vai para o Word): avisos por arquivo ("Arquivo 1", sem nome do arquivo) e o texto extraído (com nome, CPF, convênio, telefone etc. mascarados). Limpar zera.
+- **LGPD:** nada é gravado no navegador (o tesseract roda com `cacheMethod:'none'`; o único item no IndexedDB continua sendo o handle da pasta); nome, CPF, RG, convênio, prontuário saem da transcrição.
+- **Testes:** `node test/exames-ocr.test.js` (laudos fictícios) e a parte t140 de `node test/chrome-editor.js` (PDF digital, PNG por arrastar, Ctrl+V, PDF escaneado, HEIC, Copiar, impressão, celular 390/360, offline). Laudos fictícios em `test/fixtures-exames/` (`gerar.py` refaz os HTML). Prévias: `previas/conversao-exame-desktop.png` e `previas/conversao-exame-mobile.png`.

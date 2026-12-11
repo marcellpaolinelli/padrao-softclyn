@@ -232,25 +232,36 @@
   })();
 
   function formaLPa(s) {
-    return String(s == null ? '' : s).replace(/\bLPA\b/g, 'LPa');
+    // LPa e o "x" entre números (pressões: 146x104) ficam minúsculos, como Marcell anota
+    return String(s == null ? '' : s).replace(/\bLPA\b/g, 'LPa').replace(/(\d)X(?=\d)/g, '$1x');
   }
   function up(s) { return formaLPa(String(s == null ? '' : s).toUpperCase()); }
+  // trechos minúsculos de uma linha já em maiúsculas: [{t, minus}]
+  function pedacosMinusculos(s) {
+    var re = /\bLPa\b|\dx(?=\d)/g, out = [], last = 0, m;
+    while ((m = re.exec(s))) {
+      var ini = m[0] === 'LPa' ? m.index : m.index + 1, txt = m[0] === 'LPa' ? 'LPa' : 'x';
+      if (ini > last) out.push({ t: s.slice(last, ini), minus: false });
+      out.push({ t: txt, minus: true }); last = ini + txt.length;
+    }
+    if (last < s.length) out.push({ t: s.slice(last), minus: false });
+    return out;
+  }
+  function runLower(txt, rpr) {
+    rpr = rpr || '';
+    if (txt === 'LPa') return '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') + '<w:t>LP</w:t></w:r><w:r><w:rPr>' + rpr + '<w:caps w:val="false"/></w:rPr><w:t>a</w:t></w:r>';
+    return '<w:r><w:rPr>' + rpr + '<w:caps w:val="false"/></w:rPr><w:t>' + esc(txt) + '</w:t></w:r>';
+  }
   function htmlComLPa(s) {
-    return esc(s).replace(/\bLPa\b/g, '<span style="text-transform:none">LPa</span>');
+    return pedacosMinusculos(s).map(function (p) { return p.minus ? '<span style="text-transform:none">' + esc(p.t) + '</span>' : esc(p.t); }).join('');
   }
   function runsDeTexto(l) {
     if (!l) return '';
-    var s = up(l), re = /\bLPa\b/g, last = 0, m, out = '';
-    if (!re.test(s)) return '<w:r><w:t xml:space="preserve">' + esc(s) + '</w:t></w:r>';
-    re.lastIndex = 0;
-    while ((m = re.exec(s))) {
-      if (m.index > last) out += '<w:r><w:t xml:space="preserve">' + esc(s.slice(last, m.index)) + '</w:t></w:r>';
-      out += '<w:r><w:t>LP</w:t></w:r><w:r><w:rPr><w:caps w:val="false"/></w:rPr><w:t>a</w:t></w:r>';
-      last = m.index + 3;
-    }
-    if (last < s.length) out += '<w:r><w:t xml:space="preserve">' + esc(s.slice(last)) + '</w:t></w:r>';
-    return out;
+    var s = up(l), ps = pedacosMinusculos(s);
+    if (ps.length === 1 && !ps[0].minus) return '<w:r><w:t xml:space="preserve">' + esc(s) + '</w:t></w:r>';
+    return ps.map(function (p) { return p.minus ? runLower(p.t) : '<w:r><w:t xml:space="preserve">' + esc(p.t) + '</w:t></w:r>'; }).join('');
   }
+
   function dataHoje(d) {
     d = d || new Date();
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -511,15 +522,8 @@
       var out = k > 0 ? '<w:r><w:tab/></w:r>' : '';
       if (seg === '') return out;
       if (!rpr) return out + runsDeTexto(seg);
-      // segmentos com/sem LPa
-      var s = up(seg), re = /\bLPa\b/g, last = 0, m;
-      while ((m = re.exec(s))) {
-        if (m.index > last) out += '<w:r><w:rPr>' + rpr + '</w:rPr><w:t xml:space="preserve">' + esc(s.slice(last, m.index)) + '</w:t></w:r>';
-        out += '<w:r><w:rPr>' + rpr + '</w:rPr><w:t>LP</w:t></w:r><w:r><w:rPr>' + rpr + '<w:caps w:val="false"/></w:rPr><w:t>a</w:t></w:r>';
-        last = m.index + 3;
-      }
-      if (last < s.length) out += '<w:r><w:rPr>' + rpr + '</w:rPr><w:t xml:space="preserve">' + esc(s.slice(last)) + '</w:t></w:r>';
-      return out;
+      // segmentos com/sem LPa (e "x" das pressões)
+      return out + pedacosMinusculos(up(seg)).map(function (p) { return p.minus ? runLower(p.t, rpr) : '<w:r><w:rPr>' + rpr + '</w:rPr><w:t xml:space="preserve">' + esc(p.t) + '</w:t></w:r>'; }).join('');
     }).join('');
   }
 
@@ -719,6 +723,6 @@
     return zip(arquivosDocx(documentXml(par, opts), assets, rodape, partes.data));
   }
 
-  var api = { TIPOS: TIPOS, ABAS: ABAS, tipo: tipo, aba: aba, tiposDaAba: tiposDaAba, abaDoTipo: abaDoTipo, dataNoRodape: dataNoRodape, temData: temData, aposCadaLinha: aposCadaLinha, nomeDoPaciente: nomeDoPaciente, aplicarNome: aplicarNome, sanitizarNomeArquivo: sanitizarNomeArquivo, nomeArquivo: nomeArquivo, semRotulos: semRotulos, temRotulo: temRotulo, formaLPa: formaLPa, up: up, estrutura: estrutura, montar: montar, espacos: espacos, margens: margens, extrasExame: extrasExame, ESPACO_EXTRA_EXAME: ESPACO_EXTRA_EXAME, htmlRico: htmlRico, textoPuro: textoPuro, htmlSimples: htmlSimples, docx: docx, docxVarios: docxVarios, documentXmlVarios: documentXmlVarios, documentXml: documentXml, footerXml: footerXml, dataHoje: dataHoje, crc32: crc32, ESPACO_ANTES_DATA: ESPACO_ANTES_DATA, ehData: ehData, dataExtenso: dataExtenso, semMarcas: semMarcas, infoLinha: infoLinha, MED_ORAL: MED_ORAL, FMT: { TIT: FMT_TIT, CENTRO: FMT_CENTRO, SUB: FMT_SUB, DEST: FMT_DEST, QUEBRA: FMT_QDATA } };
+  var api = { TIPOS: TIPOS, ABAS: ABAS, tipo: tipo, aba: aba, tiposDaAba: tiposDaAba, abaDoTipo: abaDoTipo, dataNoRodape: dataNoRodape, temData: temData, aposCadaLinha: aposCadaLinha, nomeDoPaciente: nomeDoPaciente, aplicarNome: aplicarNome, sanitizarNomeArquivo: sanitizarNomeArquivo, nomeArquivo: nomeArquivo, semRotulos: semRotulos, temRotulo: temRotulo, formaLPa: formaLPa, up: up, pedacosMinusculos: pedacosMinusculos, estrutura: estrutura, montar: montar, espacos: espacos, margens: margens, extrasExame: extrasExame, ESPACO_EXTRA_EXAME: ESPACO_EXTRA_EXAME, htmlRico: htmlRico, textoPuro: textoPuro, htmlSimples: htmlSimples, docx: docx, docxVarios: docxVarios, documentXmlVarios: documentXmlVarios, documentXml: documentXml, footerXml: footerXml, dataHoje: dataHoje, crc32: crc32, ESPACO_ANTES_DATA: ESPACO_ANTES_DATA, ehData: ehData, dataExtenso: dataExtenso, semMarcas: semMarcas, infoLinha: infoLinha, MED_ORAL: MED_ORAL, FMT: { TIT: FMT_TIT, CENTRO: FMT_CENTRO, SUB: FMT_SUB, DEST: FMT_DEST, QUEBRA: FMT_QDATA } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Receituario = api;
 })(typeof window !== 'undefined' ? window : globalThis);

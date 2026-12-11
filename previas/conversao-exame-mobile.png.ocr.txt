@@ -1,0 +1,34 @@
+Padrão Softclyn
+2 linhas de exame na folha — confira os avisos.
+
+Copiar HTML simples Baixar Word
+
+Escolher pasta [imprimir |
+
+Conversão Exames Atendimentos Receituários
+
+Prescrições padrão
+
+Conferência do exame — 2 avisos A recolher
+
+Fica fora da folha: não imprime, não copia e não vai para o Word. O
+
+nome do arquivo e os dados do paciente não aparecem aqui.
+
+Arquivo 1 — 1 exame
+
+e LDLe NÃO HDL: referência depende do risco
+cardiovascular — * não marcado, conferir.
+
+> Mostrar texto extraído
+
+Arquivo 2 (OCR) — 1 exame
+
+e Lido por OCR (imagem ou PDF escaneado): conferir todos
+os números e a conclusão com o laudo.
+
+> Mostrar texto extraído
+-LABS (05/11/26): HMG OK /GLIC:112* / HBA1C:6,1* /CR:1,21 / UR:38 / CT:211* / HDL:49 /
+LDL:135 / NÃO HDL:162 / TRIGL:130 / AU:5,0 / K:4,7 / NA:140 / TSH:2,50 / T4L:1,10 / B12:471
+| VITD:24,0 | FERRITINA:140 ) APOB:110* / LPa:85*
+-ECG (12/11/26): SINUSAL, SÁQRS:0, FC:79 BPM

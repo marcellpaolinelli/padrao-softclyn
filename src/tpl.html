@@ -115,6 +115,31 @@ body.pilha-ativa #page{display:none}
 .pasta button{background:transparent;color:#fff;border:1px solid #ffffffaa;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
 .pasta #pasta-nome{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.95}
 #impressao{display:none}
+
+/* t140: anexar exame (Conversão) e painel de conferência */
+#ocr-status{font-size:12px;font-weight:600;background:#ffffff26;border-radius:5px;padding:5px 9px;white-space:nowrap}
+#ocr-status.oculto{display:none}
+.bar button:disabled{opacity:.6;cursor:progress}
+.page.soltar{outline:3px dashed #2f7d62;outline-offset:6px}
+.conferencia{width:290px;flex:0 0 290px;background:#fff;border-radius:8px;box-shadow:0 2px 12px #0002;padding:12px 14px 14px;align-self:flex-start;position:sticky;top:16px;font-size:12.5px;max-height:calc(100vh - 32px);overflow:auto}
+.conferencia.oculto,.conferencia.fora-aba{display:none}
+.conferencia .conf-recolher{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;background:transparent;border:0;color:var(--g);font:inherit;font-size:14px;font-weight:600;padding:2px 0 6px;cursor:pointer;text-align:left}
+.conferencia .conf-seta{font-size:11px;font-weight:600;white-space:nowrap}
+.conferencia.recolhido > :not(.conf-recolher){display:none}
+.conferencia p.dica{margin:0 0 8px;font-size:11.5px;color:#556}
+.conferencia .conf-arq{border-top:1px solid #dde5e1;padding-top:8px;margin-top:8px}
+.conferencia h3{margin:0 0 6px;font-size:12.5px;color:#1c2421}
+.conferencia .conf-avisos{margin:0;padding-left:18px;color:#7a4a00}
+.conferencia .conf-avisos li{margin:0 0 4px;overflow-wrap:anywhere}
+.conferencia .conf-ok{margin:0;color:#2f7d62}
+.conferencia details{margin-top:6px}
+.conferencia summary{cursor:pointer;color:var(--g);font-weight:600}
+.conferencia pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;background:#f4f7f5;border-radius:5px;padding:8px;max-height:320px;overflow:auto;margin:6px 0 0}
+@media print{.conferencia,#ocr-status{display:none!important}}
+@media screen and (max-width:768px){
+  .conferencia{width:100%;flex:0 0 auto;position:static;max-height:none}
+  #ocr-status{flex:1 1 100%;white-space:normal}
+}
 /* t117: celular e tablet em pé (≤ 768px). No computador nada muda. */
 .chk-recolher{display:none}
 @media screen and (max-width:768px){
@@ -155,6 +180,9 @@ body.pilha-ativa #page{display:none}
   <div class="acoes">
     <span id="msg"></span>
     <button type="button" class="sec oculto" id="bposo" title="Passa a posologia numérica (LOSARTANA 50MG 1-0-1) para a forma escrita (TOMAR 01 COMPRIMIDO...)">Posologia escrita</button>
+    <span id="ocr-status" class="oculto" role="status" aria-live="polite"></span>
+    <button type="button" class="sec oculto" id="banexar" title="Anexar PDF ou imagem de exame">Anexar exame</button>
+    <input type="file" id="arq-exame" accept=".pdf,application/pdf,image/*" multiple hidden>
     <button type="button" class="sec" id="blimpar">Limpar</button>
     <button type="button" class="sec" id="bcopy" title="Copia só texto puro (sem fonte nem tamanho): ao colar no Softclyn, o texto assume a fonte padrão dele">Copiar</button>
     <button type="button" class="sec" id="bcopyhtml" title="Alternativa: HTML mínimo (só parágrafos e quebras, sem fonte nem estilo) mais o texto puro">Copiar HTML simples</button>
@@ -180,6 +208,11 @@ body.pilha-ativa #page{display:none}
       <button type="button" class="sec" id="bdl-sel">Baixar selecionados</button>
     </div>
   </aside>
+  <aside class="conferencia oculto" id="conferencia" aria-label="Conferência do exame anexado">
+    <button type="button" class="conf-recolher" id="conf-recolher" aria-expanded="true" aria-controls="conf-lista"><span id="conf-titulo-txt">Conferência do exame</span><span class="conf-seta" id="conf-seta" aria-hidden="true">▲ recolher</span></button>
+    <p class="dica">Fica fora da folha: não imprime, não copia e não vai para o Word. O nome do arquivo e os dados do paciente não aparecem aqui.</p>
+    <div id="conf-lista"></div>
+  </aside>
   <div class="page" id="page">
     <div class="hdr" contenteditable="false"></div>
     <div id="editor" contenteditable="true" spellcheck="false" role="textbox" aria-label="Texto do receituário"></div>
@@ -191,6 +224,7 @@ body.pilha-ativa #page{display:none}
 <script>@@NORMALIZAR@@</script>
 <script>@@TRANSCRITOR@@</script>
 <script>@@NUMERICA@@</script>
+<script>@@EXAMESOCR@@</script>
 <script>@@CORE@@</script>
 <script>
 var ASSETS=@@ASSETS@@;
@@ -245,6 +279,7 @@ var ASSETS=@@ASSETS@@;
     $('page').classList.toggle('sem-data', !R.temData(id));
     $('data').textContent=R.temData(id)?R.dataHoje():'';
     $('bposo').classList.toggle('oculto', id!=='receita');
+    if(typeof visibilidadeExames==='function') visibilidadeExames();
     mostrarChecklist();
     var par=(!resetar&&folhas[id]&&folhas[id].length)?folhas[id].slice():R.estrutura(id);
     if(!R.tipo(id).semNome) par=R.aplicarNome(par, nomeSessao);
@@ -284,22 +319,22 @@ var ASSETS=@@ASSETS@@;
     }
     return p;
   }
+  // LPa e o "x" das pressões (146x104) em span.lpa (sem text-transform)
+  function pintarMinusculos(p,s){
+    p.innerHTML='';
+    R.pedacosMinusculos(s).forEach(function(q){
+      if(!q.minus){ p.appendChild(document.createTextNode(q.t)); return; }
+      var sp=document.createElement('span'); sp.className='lpa'; sp.textContent=q.t; p.appendChild(sp);
+    });
+  }
   function aplicarLPa(){
     [].forEach.call(ed.querySelectorAll('span.lpa'),function(el){
       el.parentNode.replaceChild(document.createTextNode(el.textContent),el);
     });
     [].forEach.call(ed.querySelectorAll('p'),function(p){
       var raw=(p.textContent||'').replace(/\u00a0/g,' ');
-      if(!/\bLPA\b/i.test(raw)) return;
-      var s=R.up(raw), re=/\bLPa\b/g, last=0, m;
-      p.innerHTML='';
-      while((m=re.exec(s))){
-        if(m.index>last) p.appendChild(document.createTextNode(s.slice(last,m.index)));
-        var sp=document.createElement('span');sp.className='lpa';sp.textContent='LPa';
-        p.appendChild(sp);
-        last=m.index+3;
-      }
-      if(last<s.length) p.appendChild(document.createTextNode(s.slice(last)));
+      if(!/\bLPA\b|\d[xX]\d/i.test(raw)) return;
+      pintarMinusculos(p,R.up(raw));
     });
   }
   function aplicarEspacosEm(raiz, linhas, tipoId){
@@ -495,6 +530,12 @@ var ASSETS=@@ASSETS@@;
   ed.addEventListener('paste',function(e){
     e.preventDefault();
     var cd=e.clipboardData, t=(cd&&cd.getData('text/plain'))||'', h='';
+    // t140: Ctrl+V de imagem (print de exame) na Conversão vai para a transcrição
+    if(!t.trim() && abaAtual==='conversao' && cd){
+      var imgs=[].filter.call(cd.files||[],function(f){return /^image\//.test(f.type)||/pdf$/.test(f.type);});
+      if(!imgs.length) [].forEach.call(cd.items||[],function(it){ if(it.kind==='file'&&/^image\//.test(it.type)){ var f=it.getAsFile(); if(f) imgs.push(f); } });
+      if(imgs.length){ anexarArquivos(imgs); return; }
+    }
     try{ h=(cd&&cd.getData('text/html'))||''; }catch(x){}
     colarTexto(t,h);
   });
@@ -527,6 +568,7 @@ var ASSETS=@@ASSETS@@;
     medsOff={}; medsGuardados={}; pilhaTocada={};
     montarChecklist();
     desfazerPilha();
+    limparConferencia();
     mostrarFolha(tipoAtual,true);
     msg('Folha limpa.');
   }
@@ -901,15 +943,8 @@ var ASSETS=@@ASSETS@@;
   function aplicarLPaEm(root){
     [].forEach.call(root.querySelectorAll('p'),function(p){
       var raw=(p.textContent||'');
-      if(!/\bLPA\b/i.test(raw)) return;
-      var s=R.up(raw), re=/\bLPa\b/g, last=0, m;
-      p.innerHTML='';
-      while((m=re.exec(s))){
-        if(m.index>last) p.appendChild(document.createTextNode(s.slice(last,m.index)));
-        var sp=document.createElement('span'); sp.className='lpa'; sp.textContent='LPa';
-        p.appendChild(sp); last=m.index+3;
-      }
-      if(last<s.length) p.appendChild(document.createTextNode(s.slice(last)));
+      if(!/\bLPA\b|\d[xX]\d/i.test(raw)) return;
+      pintarMinusculos(p,R.up(raw));
     });
   }
   function imprimirSelecionados(){
@@ -1080,6 +1115,201 @@ var ASSETS=@@ASSETS@@;
     window.print();
   });
 
+
+  /* ---------- t140: transcrição de exame anexado (PDF ou imagem) — tudo local, nada sai do navegador ---------- */
+  // Bibliotecas em vendor/ carregadas só no 1º anexo. O arquivo é lido em memória e descartado;
+  // nada é gravado no armazenamento do navegador (web storage, cookies, IndexedDB) (o tesseract roda com cacheMethod:'none').
+  var OCR={pdf:null,tess:null,worker:null,ocupado:false};
+  function urlVendor(p){ return new URL('vendor/'+p, location.href).href; }
+  function carregarPdfjs(){
+    if(!OCR.pdf) OCR.pdf=import(urlVendor('pdfjs/pdf.min.mjs')).then(function(m){
+      m.GlobalWorkerOptions.workerSrc=urlVendor('pdfjs/pdf.worker.min.mjs'); return m;
+    }).catch(function(e){ OCR.pdf=null; throw e; });
+    return OCR.pdf;
+  }
+  function carregarScript(src){
+    return new Promise(function(ok,falha){ var s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=function(){ s.remove(); falha(new Error('falha ao carregar '+src)); }; document.head.appendChild(s); });
+  }
+  function workerOCR(){
+    if(!OCR.worker) OCR.worker=(window.Tesseract?Promise.resolve():carregarScript(urlVendor('tesseract/tesseract.min.js'))).then(function(){
+      return window.Tesseract.createWorker('por',1,{workerPath:urlVendor('tesseract/worker.min.js'),corePath:urlVendor('tesseract/'),langPath:urlVendor('tesseract'),gzip:true,workerBlobURL:false,cacheMethod:'none'});
+    }).then(function(w){ return w.setParameters({preserve_interword_spaces:'1'}).then(function(){ return w; }); }).catch(function(e){ OCR.worker=null; throw e; });
+    return OCR.worker;
+  }
+  // foto/escaneado: cinza, normaliza o fundo (sombra/iluminação), estica o contraste, amplia ~2x se pequena
+  function prepararImagem(fonte,w,h){
+    var esc=Math.max(w,h)<2000?Math.min(2,2400/Math.max(w,h)):1; if(esc<1) esc=1;
+    var W=Math.round(w*esc), H=Math.round(h*esc), c=document.createElement('canvas'); c.width=W; c.height=H;
+    var g=c.getContext('2d',{willReadFrequently:true}); g.imageSmoothingQuality='high'; g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.drawImage(fonte,0,0,W,H);
+    var im=g.getImageData(0,0,W,H), d=im.data, n=W*H, cinza=new Float32Array(n), i;
+    for(i=0;i<n;i++) cinza[i]=0.299*d[4*i]+0.587*d[4*i+1]+0.114*d[4*i+2];
+    // fundo = desfoque em caixa (imagem integral), raio ~ max(W,H)/40
+    var r=Math.max(8,Math.round(Math.max(W,H)/40)), I=new Float64Array((W+1)*(H+1)), x, y;
+    for(y=0;y<H;y++){ var lin=0; for(x=0;x<W;x++){ lin+=cinza[y*W+x]; I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+lin; } }
+    var v=new Float32Array(n);
+    for(y=0;y<H;y++){ var y0=Math.max(0,y-r), y1=Math.min(H,y+r+1); for(x=0;x<W;x++){
+      var x0=Math.max(0,x-r), x1=Math.min(W,x+r+1), s=I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0], m=s/((y1-y0)*(x1-x0));
+      v[y*W+x]=cinza[y*W+x]/Math.max(m,1);
+    } }
+    var amostra=[]; for(i=0;i<n;i+=Math.max(1,Math.floor(n/20000))) amostra.push(v[i]); amostra.sort(function(a,b){return a-b;});
+    var lo=amostra[Math.floor(amostra.length*0.01)], hi=amostra[Math.floor(amostra.length*0.995)]||1; if(hi-lo<1e-3) hi=lo+1;
+    for(i=0;i<n;i++){ var q=Math.max(0,Math.min(255,(v[i]-lo)/(hi-lo)*255)); d[4*i]=d[4*i+1]=d[4*i+2]=q; d[4*i+3]=255; }
+    g.putImageData(im,0,0);
+    return c;
+  }
+  function ehHeic(f){ return /hei[cf]$/i.test(f.type||'')||/\.(heic|heif)$/i.test(f.name||''); }
+  function ehPdf(f){ return /pdf$/i.test(f.type||'')||/\.pdf$/i.test(f.name||''); }
+  function ehImagem(f){ return /^image\//i.test(f.type||'')||/\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(f.name||''); }
+  function decodificarImagem(f){
+    return new Promise(function(ok,falha){
+      var u=URL.createObjectURL(f), im=new Image();
+      im.onload=function(){ URL.revokeObjectURL(u); ok(im); };
+      im.onerror=function(){ URL.revokeObjectURL(u); falha(new Error(ehHeic(f)?'heic':'imagem')); };
+      im.src=u;
+    });
+  }
+  async function ocrCanvas(c){
+    var w=await workerOCR(), r=await w.recognize(c);
+    // colunas do OCR: até 3 espaços (como no PDF digital)
+    return {texto:(r.data.text||'').replace(/[ \t]{4,}/g,'   '), conf:r.data.confidence||0};
+  }
+  var CONF_MIN=30, CONF_AVISO=60;
+  // lê um arquivo -> {paginas:[texto], avisos:[], ocr:bool}
+  async function lerArquivoExame(f,status){
+    var out={paginas:[],avisos:[],ocr:false};
+    if(ehPdf(f)){
+      var pdfjs=await carregarPdfjs(), buf=new Uint8Array(await f.arrayBuffer());
+      var doc=await pdfjs.getDocument({data:buf,wasmUrl:urlVendor('pdfjs/wasm/'),isEvalSupported:false,enableXfa:false,disableFontFace:true,useSystemFonts:false}).promise;
+      try{
+        for(var p=1;p<=doc.numPages;p++){
+          status(' — página '+p+'/'+doc.numPages);
+          var pg=await doc.getPage(p), tc=await pg.getTextContent(), its=[];
+          tc.items.forEach(function(it){ if(it.str!=null) its.push({s:it.str,x:it.transform[4],y:it.transform[5],w:it.width,h:it.height||Math.abs(it.transform[3])}); });
+          var txt=ExamesOCR.linhasDeItens(its).join('\n');
+          if(txt.replace(/\s/g,'').length>=20){ out.paginas.push(txt); continue; }
+          // página sem camada de texto (escaneada): renderiza a ~200 dpi e passa no OCR
+          status(' — página '+p+'/'+doc.numPages+' (OCR)');
+          var vp=pg.getViewport({scale:200/72}), c=document.createElement('canvas'); c.width=Math.ceil(vp.width); c.height=Math.ceil(vp.height);
+          await pg.render({canvasContext:c.getContext('2d'),viewport:vp,background:'#fff'}).promise;
+          var r=await ocrCanvas(prepararImagem(c,c.width,c.height)); out.ocr=true;
+          c.width=c.height=0;
+          if(!r.texto.trim()||r.conf<CONF_MIN){ out.avisos.push('Página '+p+': leitura ilegível (OCR '+Math.round(r.conf)+'%) — não transcrita.'); continue; }
+          if(r.conf<CONF_AVISO) out.avisos.push('Página '+p+': leitura com baixa confiança (OCR '+Math.round(r.conf)+'%) — conferir tudo.');
+          out.paginas.push(r.texto);
+        }
+      } finally { try{ doc.destroy(); }catch(e){} }
+      return out;
+    }
+    var im;
+    try{ im=await decodificarImagem(f); }
+    catch(e){
+      if(ehHeic(f)) out.avisos.push('Foto HEIC não pode ser aberta neste navegador (só o Safari abre). No iPhone: Ajustes › Câmera › Formatos › "Mais compatível", ou envie como JPG/PNG.');
+      else out.avisos.push('Não foi possível abrir esta imagem.');
+      return out;
+    }
+    status(' (OCR)');
+    var r2=await ocrCanvas(prepararImagem(im,im.naturalWidth,im.naturalHeight)); out.ocr=true;
+    if(!r2.texto.trim()||r2.conf<CONF_MIN){ out.avisos.push('Imagem ilegível (OCR '+Math.round(r2.conf)+'%) — não transcrita. Tente uma foto mais nítida, reta e bem iluminada.'); return out; }
+    if(r2.conf<CONF_AVISO) out.avisos.push('Leitura com baixa confiança (OCR '+Math.round(r2.conf)+'%) — conferir tudo.');
+    out.paginas.push(r2.texto);
+    return out;
+  }
+  function statusOCR(s){ var el=$('ocr-status'); el.textContent=s||''; el.classList.toggle('oculto',!s); }
+  function inserirNaFolha(linhas){
+    if(!linhas.length) return;
+    var atual=folhaSemData(), vazia=!atual.some(function(l){return String(l).trim();});
+    preencher(vazia?linhas.slice():atual.concat([''],linhas));
+    salvarFolha();
+  }
+  // painel de conferência (fora da folha; não imprime, não copia, não vai para o Word)
+  var conferencia=[]; // [{n, linhas, avisos, bruto}]
+  function desenharConferencia(){
+    var box=$('conferencia'), lista=$('conf-lista');
+    lista.innerHTML='';
+    if(!conferencia.length){ box.classList.add('oculto'); return; }
+    box.classList.remove('oculto');
+    var totalAv=0;
+    conferencia.forEach(function(c){
+      var sec=document.createElement('section'); sec.className='conf-arq';
+      var h=document.createElement('h3'); h.textContent='Arquivo '+c.n+(c.ocr?' (OCR)':'')+' — '+(c.linhas.length?c.linhas.length+' exame'+(c.linhas.length>1?'s':''):'nada transcrito');
+      sec.appendChild(h);
+      if(c.avisos.length){
+        var ul=document.createElement('ul'); ul.className='conf-avisos';
+        c.avisos.forEach(function(a){ var li=document.createElement('li'); li.textContent=a; ul.appendChild(li); totalAv++; });
+        sec.appendChild(ul);
+      } else { var ok=document.createElement('p'); ok.className='conf-ok'; ok.textContent='Sem avisos. Conferir mesmo assim.'; sec.appendChild(ok); }
+      if(c.bruto){
+        var det=document.createElement('details'); det.className='conf-bruto';
+        var sm=document.createElement('summary'); sm.textContent='Mostrar texto extraído'; det.appendChild(sm);
+        var pre=document.createElement('pre'); pre.textContent=c.bruto; det.appendChild(pre);
+        det.addEventListener('toggle',function(){ sm.textContent=det.open?'Ocultar texto extraído':'Mostrar texto extraído'; });
+        sec.appendChild(det);
+      }
+      lista.appendChild(sec);
+    });
+    $('conf-titulo-txt').textContent='Conferência do exame'+(totalAv?' — '+totalAv+' aviso'+(totalAv>1?'s':''):'');
+    visibilidadeExames();
+  }
+  function limparConferencia(){ conferencia=[]; desenharConferencia(); statusOCR(''); }
+  function visibilidadeExames(){
+    var conv=abaAtual==='conversao';
+    $('banexar').classList.toggle('oculto',!conv);
+    $('conferencia').classList.toggle('fora-aba',!conv);
+  }
+  async function anexarArquivos(lista){
+    var arqs=[].slice.call(lista||[]).filter(function(f){ return ehPdf(f)||ehImagem(f); });
+    if(!arqs.length){ msg('Anexe um PDF ou uma imagem.'); return {linhas:[],avisos:[]}; }
+    if(OCR.ocupado){ msg('Aguarde a leitura em andamento.'); return {linhas:[],avisos:[]}; }
+    if(abaAtual!=='conversao') irParaAba('conversao');
+    OCR.ocupado=true; $('banexar').disabled=true;
+    var todas=[], base=conferencia.length;
+    try{
+      for(var i=0;i<arqs.length;i++){
+        var rot='Lendo exame '+(i+1)+'/'+arqs.length+'…', n=base+i+1, item={n:n,linhas:[],avisos:[],bruto:'',ocr:false};
+        statusOCR(rot);
+        try{
+          var lido=await lerArquivoExame(arqs[i],function(s){ statusOCR(rot.replace('…','')+s+'…'); });
+          item.ocr=lido.ocr; item.avisos=(lido.ocr?['Lido por OCR (imagem ou PDF escaneado): conferir todos os números e a conclusão com o laudo.']:[]).concat(lido.avisos);
+          if(lido.paginas.length){
+            var r=ExamesOCR.transcrever(lido.paginas);
+            item.linhas=r.linhas; item.avisos=item.avisos.concat(r.avisos);
+            item.bruto=ExamesOCR.textoBrutoSeguro(lido.paginas.join('\n\n— página seguinte —\n\n'));
+          }
+        }catch(e){
+          item.avisos.push(/heic/.test(e&&e.message)?'Foto HEIC não suportada neste navegador.':'Não foi possível ler este arquivo ('+((e&&e.name)||'erro')+'). Se for PDF protegido por senha, abra e salve sem senha.');
+        }
+        todas=todas.concat(item.linhas);
+        conferencia.push(item);
+      }
+    } finally {
+      OCR.ocupado=false; $('banexar').disabled=false; statusOCR('');
+    }
+    inserirNaFolha(todas);
+    desenharConferencia();
+    msg(todas.length?(todas.length+' linha'+(todas.length>1?'s':'')+' de exame na folha — confira os avisos.'):'Nada transcrito — veja a conferência.');
+    return {linhas:todas, avisos:[].concat.apply([],conferencia.slice(base).map(function(c){return c.avisos;}))};
+  }
+  $('banexar').addEventListener('click',function(){ $('arq-exame').value=''; $('arq-exame').click(); });
+  $('arq-exame').addEventListener('change',function(){ var f=this.files; if(f&&f.length) anexarArquivos(f); this.value=''; });
+  $('conf-recolher').addEventListener('click',function(){
+    var r=$('conferencia').classList.toggle('recolhido');
+    this.setAttribute('aria-expanded',r?'false':'true');
+    $('conf-seta').textContent=r?'▼ abrir':'▲ recolher';
+  });
+  // arrastar e soltar sobre a folha (só na Conversão)
+  (function(){
+    var alvo=document.querySelector('.stage'), cont=0;
+    function temArquivo(e){ return e.dataTransfer&&[].indexOf.call(e.dataTransfer.types||[],'Files')>=0; }
+    alvo.addEventListener('dragenter',function(e){ if(abaAtual!=='conversao'||!temArquivo(e)) return; e.preventDefault(); cont++; $('page').classList.add('soltar'); });
+    alvo.addEventListener('dragover',function(e){ if(abaAtual!=='conversao'||!temArquivo(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+    alvo.addEventListener('dragleave',function(){ if(--cont<=0){ cont=0; $('page').classList.remove('soltar'); } });
+    alvo.addEventListener('drop',function(e){
+      cont=0; $('page').classList.remove('soltar');
+      if(abaAtual!=='conversao'||!temArquivo(e)) return;
+      e.preventDefault(); anexarArquivos(e.dataTransfer.files);
+    });
+  })();
+
   window.ReceituarioUI={
     ler:ler,
     preencher:function(par){preencher(par);},
@@ -1107,7 +1337,9 @@ var ASSETS=@@ASSETS@@;
     limpar:limparTudo,
     formatarPosologia:function(){return formatarPosologia(false);},
     estadoPosologia:function(){return $('tipo').value==='receita'?ReceituarioNumerica.estado(folhaSemData()):'';},
-    rotuloPosologia:function(){return $('bposo').textContent;}
+    rotuloPosologia:function(){return $('bposo').textContent;},
+    anexarArquivos:anexarArquivos,
+    conferencia:function(){return conferencia.map(function(c){return {n:c.n,linhas:c.linhas.slice(),avisos:c.avisos.slice()};});}
   };
 
   montarChecklist();

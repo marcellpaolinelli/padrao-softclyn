@@ -25,7 +25,11 @@ function contentType(f) {
     '.json': 'application/manifest+json; charset=utf-8',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
-    '.css': 'text/css; charset=utf-8'
+    '.css': 'text/css; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.gz': 'application/gzip',
+    '.pdf': 'application/pdf'
   })[ext] || 'application/octet-stream';
 }
 
@@ -621,7 +625,7 @@ async function waitPort() {
       swInfo=await esperarSW();
     }
     if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
-    if(swInfo.keys.join()!=='padrao-softclyn-v6') throw new Error('caches esperados só padrao-softclyn-v6: '+swInfo.keys.join());
+    if(swInfo.keys.join()!=='padrao-softclyn-v7') throw new Error('caches esperados só padrao-softclyn-v7: '+swInfo.keys.join());
     if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
     const vazou=await evalFn(`(async function(){
       var keys=await caches.keys();
@@ -1557,6 +1561,125 @@ async function waitPort() {
       if(ROT.test(rt)||!/^HOLTER 24H/.test(rt)) throw new Error('t132: NOME digitado no topo do holter: '+JSON.stringify(rt));
       await evalFn(`ReceituarioUI.limpar()`);
       console.log('OK t132 sem NOME:/SOLICITO/USO ORAL (CONTÍNUO) em todas as abas, modelos, pilha, colagem, transcrição, posologia, digitação e cópia');
+    }
+
+    // ---------- t140: anexar exame na Conversão (PDF digital, PNG por arrastar, Ctrl+V, PDF escaneado) ----------
+    {
+      const FX=path.join(__dirname,'fixtures-exames');
+      const b64=f=>fs.readFileSync(path.join(FX,f)).toString('base64');
+      const arquivoJS=(f,tipo,nome)=>`(function(){var s=atob(${JSON.stringify(b64(f))}),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new File([u],${JSON.stringify(nome)},{type:${JSON.stringify(tipo)}});})()`;
+      const esperarConf=async(n,ms)=>{const t0=Date.now();while(Date.now()-t0<(ms||90000)){const c=await evalFn(`ReceituarioUI.conferencia().length`);const oc=await evalFn(`document.getElementById('banexar').disabled`);if(c>=n&&!oc)return Date.now()-t0;await sleep(250);}throw new Error('t140: leitura não terminou');};
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      await ev('Page.navigate',{url:SITE}); await sleep(1200);
+      await evalFn(`ReceituarioUI.limpar()`);
+      // botão só na Conversão
+      await evalFn(`ReceituarioUI.setAba('exames')`); await sleep(100);
+      if(await evalFn(`getComputedStyle(document.getElementById('banexar')).display!=='none'`)) throw new Error('t140: Anexar exame visível fora da Conversão');
+      await evalFn(`ReceituarioUI.setAba('conversao')`); await sleep(150);
+      const bt=await evalFn(`(function(){var b=document.getElementById('banexar'),i=document.getElementById('arq-exame');return {vis:getComputedStyle(b).display!=='none',txt:b.textContent,tit:b.title,mult:i.multiple,acc:i.accept};})()`);
+      if(!bt.vis||bt.txt!=='Anexar exame'||bt.tit!=='Anexar PDF ou imagem de exame'||!bt.mult||!/\.pdf/.test(bt.acc)||!/image\/\*/.test(bt.acc)) throw new Error('t140: botão/input: '+JSON.stringify(bt));
+      // vendor não é baixado antes do 1º anexo
+      const antes=await evalFn(`performance.getEntriesByType('resource').filter(function(e){return /\\/vendor\\//.test(e.name);}).length`);
+      if(antes!==0) throw new Error('t140: vendor carregado antes do anexo: '+antes);
+      // 1) PDF digital pelo input
+      await evalFn(`(function(){var dt=new DataTransfer();dt.items.add(${arquivoJS('lab-ficticio-digital.pdf','application/pdf','P EXEMPLO lab.pdf')});var i=document.getElementById('arq-exame');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      const msPdf=await esperarConf(1,60000);
+      let folha=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      const LAB='-LABS (05/11/26): HMG OK / GLIC:112* / HBA1C:6,1* / CR:1,21 / UR:38 / CT:211* / HDL:49 / LDL:135 / NÃO HDL:162 / TRIGL:130 / AU:5,0 / K:4,7 / NA:140 / TSH:2,50 / T4L:1,10 / B12:471 / VITD:24,0 / FERRITINA:140 / APOB:110* / LPa:85*';
+      if(folha!==LAB) throw new Error('t140: PDF digital na folha:\n'+folha);
+      const lpaSpan=await evalFn(`[].map.call(document.querySelectorAll('#editor span.lpa'),function(s){return s.textContent;}).join(',')`);
+      if(lpaSpan!=='LPa') throw new Error('t140: LPa sem span minúsculo: '+lpaSpan);
+      let painel=await evalFn(`(function(){var c=document.getElementById('conferencia');return {vis:getComputedStyle(c).display!=='none',txt:c.textContent,pre:(c.querySelector('pre')||{}).textContent||'',det:!!c.querySelector('details'),aberto:!!(c.querySelector('details')||{}).open};})()`);
+      if(!painel.vis||!/Arquivo 1/.test(painel.txt)||!/LDL e NÃO HDL/.test(painel.txt)||!painel.det||painel.aberto) throw new Error('t140: painel de conferência: '+JSON.stringify(painel).slice(0,400));
+      if(/P\. EXEMPLO|DR\. EXEMPLO|P EXEMPLO|lab\.pdf/i.test(painel.txt)) throw new Error('t140 LGPD: nome/arquivo no painel: '+painel.txt.slice(0,300));
+      if(!/GLICOSE/.test(painel.pre)||!/Data da coleta: 05\/11\/2026/.test(painel.pre)) throw new Error('t140: texto extraído no painel: '+painel.pre.slice(0,200));
+      await evalFn(`document.querySelector('#conferencia summary').click()`); await sleep(100);
+      if(!await evalFn(`document.querySelector('#conferencia details').open`)) throw new Error('t140: alternar texto extraído');
+      const vend=await evalFn(`performance.getEntriesByType('resource').filter(function(e){return /\\/vendor\\//.test(e.name);}).map(function(e){return e.name.replace(/^.*\\/vendor\\//,'');}).join(',')`);
+      if(!/pdfjs\/pdf\.min\.mjs/.test(vend)||/tesseract/.test(vend)) throw new Error('t140: PDF digital deveria carregar só o pdf.js: '+vend);
+      console.log('OK t140 PDF digital -> folha formatada em '+msPdf+' ms; vendor: '+vend);
+      // 2) PNG arrastado sobre a folha -> acrescenta abaixo (linha em branco entre)
+      await evalFn(`(function(){var dt=new DataTransfer();dt.items.add(${arquivoJS('ecg-ficticio.png','image/png','ecg.png')});var st=document.querySelector('.stage');
+        ['dragenter','dragover','drop'].forEach(function(t){st.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:dt}));});})()`);
+      const msPng=await esperarConf(2,120000);
+      folha=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(folha!==LAB+'\n\n-ECG (12/11/26): SINUSAL, SÂQRS:0, FC:79 BPM') throw new Error('t140: PNG acrescentado:\n'+folha);
+      painel=await evalFn(`document.getElementById('conferencia').textContent`);
+      if(!/Arquivo 2 \(OCR\)/.test(painel)) throw new Error('t140: painel do PNG: '+painel.slice(0,300));
+      console.log('OK t140 PNG (arrastar) -> OCR -> acrescentado em '+msPng+' ms');
+      // 3) Copiar = só texto puro, sem o painel
+      await evalFn(`(function(){window.__cap=[];
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          write:function(itens){return Promise.all(itens.map(function(it){var o=it.o||it;var ks=Object.keys(o||{});return Promise.all(ks.map(function(k){return Promise.resolve(o[k]).then(function(b){return b.text().then(function(t){return [k,t];});});}));})).then(function(r){window.__cap.push(r[0]);});},
+          writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();}}});
+        window.ClipboardItem=function(o){this.o=o;};})()`);
+      await evalFn(`document.getElementById('bcopy').click()`); await sleep(400);
+      const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
+      if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain') throw new Error('t140 Copiar: '+JSON.stringify(cap).slice(0,300));
+      const plano=cap[0][0][1];
+      if(plano.replace(/\n+$/,'')!==folha||/Confer|aviso|Arquivo|texto extraído/i.test(plano)) throw new Error('t140 Copiar com lixo/painel: '+JSON.stringify(plano));
+      console.log('OK t140 Copiar só texto puro (sem o painel)');
+      // 4) impressão e Word sem o painel
+      await ev('Emulation.setEmulatedMedia',{media:'print'});
+      const imp=await evalFn(`getComputedStyle(document.getElementById('conferencia')).display`);
+      await ev('Emulation.setEmulatedMedia',{media:''});
+      if(imp!=='none') throw new Error('t140: painel aparece na impressão');
+      const docXml=await evalFn(`Receituario.documentXml(ReceituarioUI.ler(),Receituario.tipo('conversao'))`);
+      if(/Confer|Arquivo 1/.test(docXml)||!/LP<\/w:t><\/w:r><w:r><w:rPr><w:caps w:val="false"\/><\/w:rPr><w:t>a</.test(docXml)) throw new Error('t140: Word com painel ou sem LPa');
+      // 5) Ctrl+V de imagem na Conversão
+      await evalFn(`ReceituarioUI.limpar()`); await sleep(100);
+      if(await evalFn(`ReceituarioUI.conferencia().length`)!==0||await evalFn(`getComputedStyle(document.getElementById('conferencia')).display`)!=='none') throw new Error('t140: Limpar não zerou a conferência');
+      await evalFn(`(function(){var ed=document.getElementById('editor');ed.focus();var dt=new DataTransfer();dt.items.add(${arquivoJS('ecg-ficticio.png','image/png','image.png')});
+        ed.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));})()`);
+      await esperarConf(1,60000);
+      folha=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(folha!=='-ECG (12/11/26): SINUSAL, SÂQRS:0, FC:79 BPM') throw new Error('t140: Ctrl+V imagem: '+folha);
+      console.log('OK t140 Ctrl+V de imagem e Limpar zera a conferência');
+      // 6) PDF escaneado (sem camada de texto) -> renderiza ~200 dpi -> OCR
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.anexarArquivos([${arquivoJS('eco-ficticio-escaneado.pdf','application/pdf','x.pdf')}])`);
+      await esperarConf(1,90000);
+      folha=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(!/^-ECOTT \(27\/10\/26\): AO:32 \/ AE:37 \/ DDVE:50 \/ DSVE:32 \/ S:11\* \/ PP:9 \/ FE\(T\):65% - HIPERTROFIA DISCRETA DO SEPTO INTERVENTRICULAR\. IM DISCRETA$/.test(folha)) throw new Error('t140: PDF escaneado: '+folha);
+      console.log('OK t140 PDF escaneado -> OCR -> ECOTT');
+      // 7) arquivo inválido / HEIC fora do Safari: aviso claro, nada inventado
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.anexarArquivos([new File([new Uint8Array([0,0,0,24,102,116,121,112,104,101,105,99])],'f.heic',{type:'image/heic'})])`);
+      await esperarConf(1,20000);
+      const heic=await evalFn(`JSON.stringify(ReceituarioUI.conferencia())`);
+      folha=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      if(folha.trim()||!/HEIC/.test(heic)) throw new Error('t140 HEIC: '+heic+' folha='+folha);
+      console.log('OK t140 HEIC fora do Safari -> aviso, folha em branco');
+      // 8) celular 390 e 360 px: sem rolagem horizontal, painel e botão visíveis
+      await evalFn(`ReceituarioUI.limpar()`);
+      await evalFn(`ReceituarioUI.anexarArquivos([${arquivoJS('lab-ficticio-digital.pdf','application/pdf','a.pdf')}])`); await esperarConf(1,60000);
+      for(const w of [390,360]){
+        await ev('Emulation.setDeviceMetricsOverride',{width:w,height:844,deviceScaleFactor:2,mobile:true}); await sleep(400);
+        await evalFn(`ReceituarioUI.ajustarEscalaFolha&&ReceituarioUI.ajustarEscalaFolha()`); await sleep(200);
+        const m=await evalFn(`(function(){var de=document.documentElement,c=document.getElementById('conferencia').getBoundingClientRect(),b=document.getElementById('banexar').getBoundingClientRect();return {sw:de.scrollWidth,cw:de.clientWidth,bsw:document.body.scrollWidth,c:[Math.round(c.left),Math.round(c.right)],b:[Math.round(b.left),Math.round(b.right),Math.round(b.width)]};})()`);
+        if(m.sw>m.cw+1||m.bsw>m.cw+1||m.c[0]<0||m.c[1]>m.cw+1||m.b[2]<10||m.b[1]>m.cw+1) throw new Error('t140 celular '+w+': '+JSON.stringify(m));
+      }
+      await ev('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+      console.log('OK t140 celular 390/360 px sem rolagem horizontal');
+      // 9) LGPD: nada guardado no navegador (só o handle da pasta pode ir para o IndexedDB)
+      const st=await evalFn(`(async function(){var dbs=indexedDB.databases?await indexedDB.databases():[];return {ls:localStorage.length,ss:sessionStorage.length,ck:document.cookie,dbs:dbs.map(function(d){return d.name;})};})()`,true);
+      if(st.ls||st.ss||st.ck||st.dbs.some(n=>!/pasta|softclyn|receitu/i.test(n))) throw new Error('t140 LGPD armazenamento: '+JSON.stringify(st));
+      // 10) offline depois do 1º uso: vendor vem do cache do service worker
+      const cacheV=await evalFn(`(async function(){var c=await caches.open('padrao-softclyn-vendor-v1');var k=await c.keys();return k.map(function(r){return r.url.replace(/^.*\\/vendor\\//,'');});})()`,true);
+      if(!cacheV.some(u=>/pdf\.min\.mjs$/.test(u))||!cacheV.some(u=>/por\.traineddata\.gz$/.test(u))) throw new Error('t140: vendor fora do cache do SW: '+cacheV.join(','));
+      // offline de verdade: rede cortada, recarrega e transcreve PDF e PNG só com o cache
+      await ev('Network.enable');
+      await ev('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+      await ev('Page.reload',{ignoreCache:false}); await sleep(1500);
+      await evalFn(`ReceituarioUI.setAba('conversao')`);
+      await evalFn(`ReceituarioUI.anexarArquivos([${arquivoJS('lab-ficticio-digital.pdf','application/pdf','a.pdf')},${arquivoJS('ecg-ficticio.png','image/png','b.png')}])`);
+      await esperarConf(2,90000);
+      const off=await evalFn(`ReceituarioUI.ler().join('\\n')`);
+      await ev('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+      if(off!==LAB+'\n-ECG (12/11/26): SINUSAL, SÂQRS:0, FC:79 BPM') throw new Error('t140 offline: '+off);
+      console.log('OK t140 offline depois do 1º uso: PDF + PNG transcritos sem rede');
+      await evalFn(`ReceituarioUI.limpar()`);
+      console.log('OK t140 LGPD (sem storage; IndexedDB: '+(st.dbs.join(',')||'nenhum')+') e vendor em cache para offline ('+cacheV.length+' arquivos)');
     }
 
     client.close();
