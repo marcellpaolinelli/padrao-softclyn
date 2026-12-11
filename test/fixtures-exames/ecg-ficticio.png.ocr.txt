@@ -1,5 +1,0 @@
-ELETROCARDIOGRAMA (FICTÍCIO)
-Paciente: P. EXEMPLO Idade: 60 anos
-Data: 12/11/2026
-FC: 79 bpm PR:160ms QRS:90ms QT/QTc: 380/412 ms Eixo QRS: 0º
-Ritmo sinusal. Eixo elétrico normal. Sem alterações da repolarização ventricular.
