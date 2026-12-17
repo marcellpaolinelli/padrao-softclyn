@@ -5232,6 +5232,8 @@ var ASSETS={"header": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes
   function visibilidadeExames(){
     var conv=abaAtual==='conversao';
     $('banexar').classList.toggle('oculto',!conv);
+    // t175: na aba Conversão sai o botão "Copiar"; fica só "Copiar HTML simples". Nas outras abas nada muda.
+    $('bcopy').classList.toggle('oculto',conv);
     $('conferencia').classList.toggle('fora-aba',!conv);
   }
   async function anexarArquivos(lista){

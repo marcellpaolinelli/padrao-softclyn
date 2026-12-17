@@ -625,7 +625,7 @@ async function waitPort() {
       swInfo=await esperarSW();
     }
     if(!swInfo||!swInfo.ok) throw new Error('SW não ficou pronto: '+JSON.stringify(swInfo));
-    if(swInfo.keys.join()!=='padrao-softclyn-v7') throw new Error('caches esperados só padrao-softclyn-v7: '+swInfo.keys.join());
+    if(swInfo.keys.join()!=='padrao-softclyn-v8') throw new Error('caches esperados só padrao-softclyn-v8: '+swInfo.keys.join());
     if(!/\/documentos\/sw\.js$/.test(swInfo.script||'')) throw new Error('escopo inesperado do SW: '+swInfo.script);
     const vazou=await evalFn(`(async function(){
       var keys=await caches.keys();
@@ -1451,9 +1451,9 @@ async function waitPort() {
       const esperadoC='LOSARTANA 50MG\nTOMAR 1 CP\n\nPACIENTE REFERE DOR TORÁCICA AOS ESFORÇOS HÁ TRÊS DIAS, COM MELHORA AO REPOUSO E HIPERTENSÃO.\n\n-HEMOGRAMA\n1- UREIA';
       if(col.trim()!==esperadoC) throw new Error('t130 colagem/normalização na Conversão:\n'+JSON.stringify(col)+'\nesperado:\n'+JSON.stringify(esperadoC));
       // Copiar padrão = só text/plain
-      await evalFn(`window.__cap=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();},write:function(itens){var o=itens[0].o||itens[0];window.__cap.push(Object.keys(o).map(function(k){return [k,'x'];}));return Promise.resolve();}}});document.getElementById('bcopy').click()`); await sleep(300);
+      await evalFn(`window.__cap=[];window.ClipboardItem=function(o){this.o=o;};Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();},write:function(itens){return Promise.all(itens.map(function(it){var o=it.o||it;var ks=Object.keys(o||{});return Promise.all(ks.map(function(k){return Promise.resolve(o[k]).then(function(b){return b.text().then(function(t){return [k,t];});});})).then(function(a){window.__cap.push(a);});}));}}});(function(){var b=document.getElementById('bcopy');if(getComputedStyle(b).display!=='none')throw new Error('t175 Conversão: botão Copiar ainda visível');})();document.getElementById('bcopyhtml').click()`); await sleep(300);
       const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
-      if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain'||cap[0][0][1].trim()!==esperadoC) throw new Error('t130 Copiar na Conversão: '+JSON.stringify(cap));
+      var m130=Object.fromEntries(cap[0]||[]); if(cap.length!==1||!m130['text/html']||!m130['text/plain']||m130['text/plain'].trim()!==esperadoC||!/^<p>/.test(m130['text/html'])||/style|class|font|<span/i.test(m130['text/html'])) throw new Error('t130 Copiar HTML simples na Conversão: '+JSON.stringify(cap));
       await evalFn(`(function(){window.__ultimoDownload=null;var orig=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download)window.__ultimoDownload=this.download;return orig.call(this);};})()`);
       // botões Word e Limpar funcionam
       // o teste de pasta (anterior) deixa uma pasta escolhida no IndexedDB; nesse caso o Word é salvo direto nela, sem download.
@@ -1613,10 +1613,10 @@ async function waitPort() {
           write:function(itens){return Promise.all(itens.map(function(it){var o=it.o||it;var ks=Object.keys(o||{});return Promise.all(ks.map(function(k){return Promise.resolve(o[k]).then(function(b){return b.text().then(function(t){return [k,t];});});}));})).then(function(r){window.__cap.push(r[0]);});},
           writeText:function(t){window.__cap.push([['text/plain',t]]);return Promise.resolve();}}});
         window.ClipboardItem=function(o){this.o=o;};})()`);
-      await evalFn(`document.getElementById('bcopy').click()`); await sleep(400);
+      await evalFn(`(function(){var b=document.getElementById('bcopy');if(getComputedStyle(b).display!=='none')throw new Error('t175 Conversão: botão Copiar ainda visível');})();document.getElementById('bcopyhtml').click()`); await sleep(400);
       const cap=JSON.parse(await evalFn(`JSON.stringify(window.__cap)`));
-      if(cap.length!==1||cap[0].length!==1||cap[0][0][0]!=='text/plain') throw new Error('t140 Copiar: '+JSON.stringify(cap).slice(0,300));
-      const plano=cap[0][0][1];
+      if(cap.length!==1||!cap[0].some(function(x){return x[0]==='text/html';})||!cap[0].some(function(x){return x[0]==='text/plain';})) throw new Error('t140 Copiar: '+JSON.stringify(cap).slice(0,300));
+      const plano=(cap[0].find(function(x){return x[0]==='text/plain';})||[])[1]||'';
       if(plano.replace(/\n+$/,'')!==folha||/Confer|aviso|Arquivo|texto extraído/i.test(plano)) throw new Error('t140 Copiar com lixo/painel: '+JSON.stringify(plano));
       console.log('OK t140 Copiar só texto puro (sem o painel)');
       // 4) impressão e Word sem o painel

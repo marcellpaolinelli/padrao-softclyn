@@ -3,7 +3,7 @@
    Estratégia: network-first com espera de 3s; se a rede falhar ou demorar, usa o cache.
    vendor/* (pdf.js, tesseract.js, modelo de português): não entra no precache; é guardado na 1ª
    utilização (cache-first, cache próprio versionado) para a transcrição de exames funcionar offline. */
-var CACHE = 'padrao-softclyn-v7';
+var CACHE = 'padrao-softclyn-v8';
 var CACHE_VENDOR = 'padrao-softclyn-vendor-v1';
 var TIMEOUT = 3000;
 var PRECACHE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];

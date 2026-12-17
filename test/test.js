@@ -182,7 +182,7 @@ ok(/caches\.delete/.test(sw),'apaga caches antigos');
 ok(/TIMEOUT\s*=\s*3000/.test(sw),'timeout de 3s');
 ok(/cache:\s*['"]no-store['"]/.test(sw),'fetch ignora cache HTTP');
 ok(!/localStorage/.test(sw)&&!/sessionStorage/.test(sw),'SW sem storage');
-ok(/padrao-softclyn-v7/.test(sw)&&!/documentos-v10/.test(sw),'versão do cache atualizada');
+ok(/padrao-softclyn-v8/.test(sw)&&!/padrao-softclyn-v7/.test(sw),'versão do cache atualizada');
 // t140: vendor/ fora do precache, em cache próprio (cache-first) e preservado nas trocas de versão
 ok(/CACHE_VENDOR\s*=\s*'padrao-softclyn-vendor-v1'/.test(sw)&&/k !== CACHE && k !== CACHE_VENDOR/.test(sw),'t140: cache do vendor preservado');
 ok(/\\\/vendor\\\//.test(sw)&&/vendorCacheFirst/.test(sw),'t140: vendor cache-first');
